@@ -167,6 +167,97 @@ class YujuOfferAuditor
      * @return array
      */
     /**
+     * ID de categoría Yuju de un producto/variación del reporte (id_category; tolera category_id).
+     *
+     * @return int 0 si no viene
+     */
+    protected function extractReportCategoryId(array $row)
+    {
+        foreach (['id_category', 'category_id', 'category'] as $key) {
+            if (!isset($row[$key])) {
+                continue;
+            }
+            $v = $row[$key];
+            if (is_array($v)) {
+                $v = $v['id'] ?? ($v['id_category'] ?? null);
+            }
+            if (is_scalar($v) && (int) $v > 0) {
+                return (int) $v;
+            }
+        }
+
+        return 0;
+    }
+
+    /**
+     * Mapea la categoría Yuju a la categoría más profunda (hija más cercana) del producto PS.
+     * No pisa mapeos existentes: ni del ID Yuju (aunque esté deshabilitado) ni de la categoría PS.
+     *
+     * @return bool true si se creó un mapeo nuevo
+     */
+    protected function mapReportCategoryToProduct($psProductId, $yujuCategoryId)
+    {
+        static $done = [];
+        $psProductId = (int) $psProductId;
+        $yujuCategoryId = (int) $yujuCategoryId;
+        if ($psProductId <= 0 || $yujuCategoryId <= 0 || isset($done[$yujuCategoryId])) {
+            return false;
+        }
+
+        $db = Db::getInstance();
+        $table = _DB_PREFIX_ . 'yuju_category_mapping';
+        try {
+            $exists = (int) $db->getValue(
+                'SELECT COUNT(*) FROM `' . $table . '` WHERE yuju_category_id = \'' . pSQL((string) $yujuCategoryId) . '\''
+            );
+            if ($exists > 0) {
+                $done[$yujuCategoryId] = true;
+
+                return false;
+            }
+
+            $rows = $db->executeS(
+                'SELECT c.id_category
+                 FROM `' . _DB_PREFIX_ . 'category_product` cp
+                 INNER JOIN `' . _DB_PREFIX_ . 'category` c ON c.id_category = cp.id_category
+                 WHERE cp.id_product = ' . $psProductId . '
+                   AND c.id_category NOT IN (' . (int) Configuration::get('PS_ROOT_CATEGORY') . ',' . (int) Configuration::get('PS_HOME_CATEGORY') . ')
+                 ORDER BY c.level_depth DESC,
+                          (c.id_category = (SELECT id_category_default FROM `' . _DB_PREFIX_ . 'product` WHERE id_product = ' . $psProductId . ')) DESC,
+                          c.id_category DESC'
+            );
+            foreach ((array) $rows as $row) {
+                $psCategoryId = (int) $row['id_category'];
+                if ((int) $db->getValue('SELECT COUNT(*) FROM `' . $table . '` WHERE prestashop_category_id = ' . $psCategoryId) > 0) {
+                    continue;
+                }
+                $now = date('Y-m-d H:i:s');
+                if ($db->insert('yuju_category_mapping', [
+                    'prestashop_category_id' => $psCategoryId,
+                    'yuju_category_id' => pSQL((string) $yujuCategoryId),
+                    'yuju_category_name' => '',
+                    'sync_enabled' => 1,
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ])) {
+                    $done[$yujuCategoryId] = true;
+                    $this->logger->info('Auditoría: categoría Yuju ' . $yujuCategoryId . ' mapeada a categoría PS ' . $psCategoryId . ' (producto ' . $psProductId . ')');
+
+                    return true;
+                }
+
+                return false;
+            }
+        } catch (Exception $e) {
+            $this->logger->warning('No se pudo mapear la categoría Yuju ' . $yujuCategoryId . ': ' . $e->getMessage());
+        } catch (Throwable $e) {
+            $this->logger->warning('No se pudo mapear la categoría Yuju ' . $yujuCategoryId . ': ' . $e->getMessage());
+        }
+
+        return false;
+    }
+
+    /**
      * Importa el reporte al índice de estado solo cuando el ID Yuju no existe todavía.
      * Resuelve SKU contra product.reference y product_attribute.reference (variaciones).
      * No modifica filas existentes ni cambia productos de PrestaShop.
@@ -175,7 +266,7 @@ class YujuOfferAuditor
     {
         $db = Db::getInstance();
         $table = _DB_PREFIX_ . 'yuju_product_status';
-        $stats = ['inserted' => 0, 'existing' => 0, 'unmapped' => 0, 'skipped' => 0];
+        $stats = ['inserted' => 0, 'existing' => 0, 'unmapped' => 0, 'skipped' => 0, 'categories_mapped' => 0];
 
         $tableExists = $db->executeS("SHOW TABLES LIKE '" . pSQL($table) . "'");
         if (empty($tableExists)) {
@@ -227,11 +318,16 @@ class YujuOfferAuditor
             }
 
             // Db::getValue() agrega LIMIT 1 automáticamente; no incluirlo en el SQL.
-            $exists = $db->getValue(
-                "SELECT id FROM " . bqSQL($table) . " WHERE yuju_product_id = '" . pSQL($yujuId) . "'"
+            $existingRow = $db->getRow(
+                "SELECT id, prestashop_product_id FROM " . bqSQL($table) . " WHERE yuju_product_id = '" . pSQL($yujuId) . "'"
             );
-            if ($exists) {
+            if ($existingRow) {
                 $stats['existing']++;
+                // Producto ya vinculado: asegurar igualmente el mapeo de su categoría.
+                if (!empty($existingRow['prestashop_product_id'])
+                    && $this->mapReportCategoryToProduct((int) $existingRow['prestashop_product_id'], $this->extractReportCategoryId($offer))) {
+                    $stats['categories_mapped']++;
+                }
                 continue;
             }
 
@@ -293,6 +389,8 @@ class YujuOfferAuditor
                 $stats['inserted']++;
                 if ($psProductId === null) {
                     $stats['unmapped']++;
+                } elseif ($this->mapReportCategoryToProduct($psProductId, $this->extractReportCategoryId($offer))) {
+                    $stats['categories_mapped']++;
                 }
             } else {
                 // Si ya existía o falló una restricción, nunca sobrescribir la fila existente.
@@ -601,6 +699,7 @@ class YujuOfferAuditor
                     'price' => isset($var['price']) ? $var['price'] : ($product['price'] ?? 0),
                     'images' => !empty($var['images']) && is_array($var['images']) ? $var['images'] : $parentImages,
                     'name' => $product['name'] ?? '',
+                    'id_category' => $this->extractReportCategoryId($var) ?: $this->extractReportCategoryId($product),
                 ];
             }
 
@@ -616,6 +715,7 @@ class YujuOfferAuditor
             'price' => $product['price'] ?? 0,
             'images' => $parentImages,
             'name' => $product['name'] ?? '',
+            'id_category' => $this->extractReportCategoryId($product),
         ];
 
         return $rows;
