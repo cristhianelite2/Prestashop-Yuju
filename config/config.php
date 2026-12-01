@@ -129,6 +129,8 @@ class YujuConfig
             // products-gral-report (info general + imágenes): máx. 2/día UTC — docs Yuju
             'YUJU_GRAL_REPORT_ENABLED' => 0,
             'YUJU_GRAL_REPORT_MAX_DAILY' => 2,
+            // Excepción: permite reintentar la descarga manual aunque se agote el cupo diario local.
+            'YUJU_GRAL_REPORT_ALLOW_RETRY' => 0,
             // Días ISO-8601: 1=lun … 7=dom (coma-separados). Por defecto todos.
             'YUJU_GRAL_REPORT_WEEKDAYS' => '1,2,3,4,5,6,7',
             'YUJU_GRAL_REPORT_LAST_REQUEST_AT' => '',

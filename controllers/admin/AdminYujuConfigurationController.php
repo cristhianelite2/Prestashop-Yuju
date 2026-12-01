@@ -151,6 +151,7 @@ class AdminYujuConfigurationController extends ModuleAdminController
             'YUJU_AUDIT_LAST_RUN_AT' => YujuConfig::get('YUJU_AUDIT_LAST_RUN_AT', ''),
             'YUJU_GRAL_REPORT_ENABLED' => YujuConfig::get('YUJU_GRAL_REPORT_ENABLED', 0),
             'YUJU_GRAL_REPORT_MAX_DAILY' => YujuConfig::get('YUJU_GRAL_REPORT_MAX_DAILY', 2),
+            'YUJU_GRAL_REPORT_ALLOW_RETRY' => YujuConfig::get('YUJU_GRAL_REPORT_ALLOW_RETRY', 0),
             'YUJU_GRAL_REPORT_WEEKDAYS' => YujuConfig::get('YUJU_GRAL_REPORT_WEEKDAYS', '1,2,3,4,5,6,7'),
             'YUJU_GRAL_REPORT_LAST_REQUEST_AT' => YujuConfig::get('YUJU_GRAL_REPORT_LAST_REQUEST_AT', ''),
             'YUJU_GRAL_REPORT_LAST_COMPLETED_AT' => YujuConfig::get('YUJU_GRAL_REPORT_LAST_COMPLETED_AT', ''),
@@ -1699,6 +1700,7 @@ class AdminYujuConfigurationController extends ModuleAdminController
             'YUJU_AUDIT_TIMES_PER_PERIOD' => (int) Tools::getValue('YUJU_AUDIT_TIMES_PER_PERIOD', 1),
             'YUJU_GRAL_REPORT_ENABLED' => (int) Tools::getValue('YUJU_GRAL_REPORT_ENABLED'),
             'YUJU_GRAL_REPORT_MAX_DAILY' => (int) Tools::getValue('YUJU_GRAL_REPORT_MAX_DAILY', 2),
+            'YUJU_GRAL_REPORT_ALLOW_RETRY' => (int) Tools::getValue('YUJU_GRAL_REPORT_ALLOW_RETRY'),
         ];
 
         $weekdaysRaw = Tools::getValue('YUJU_GRAL_REPORT_WEEKDAYS');

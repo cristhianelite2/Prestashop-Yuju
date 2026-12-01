@@ -271,7 +271,12 @@ class YujuProductOfferReport
         $progress = $this->emptyProgressSteps();
         $canRetryFailed = self::lastOfferAttemptFailedWithoutCompleted();
 
-        if (!$force && !$quota['allowed'] && !$canRetryFailed) {
+        // Excepción configurable: reintento manual ignorando el cupo local.
+        if ($trigger === 'manual' && class_exists('YujuProductGralReport') && YujuProductGralReport::isRetryAllowed()) {
+            $force = true;
+        }
+
+        if (!$force &&!$quota['allowed'] && !$canRetryFailed) {
             $last = $this->getLatestCompletedOffer();
             if ($last) {
                 return [

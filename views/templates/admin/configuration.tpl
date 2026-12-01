@@ -893,6 +893,20 @@
                     </div>
 
                     <div class="form-group">
+                        <label class="control-label col-lg-3">Permitir reintentar descarga</label>
+                        <div class="col-lg-9">
+                            <span class="switch prestashop-switch fixed-width-lg">
+                                <input type="radio" name="YUJU_GRAL_REPORT_ALLOW_RETRY" id="gral_retry_on" value="1" {if $config.YUJU_GRAL_REPORT_ALLOW_RETRY == '1' || $config.YUJU_GRAL_REPORT_ALLOW_RETRY === 1}checked="checked"{/if}>
+                                <label for="gral_retry_on">Sí</label>
+                                <input type="radio" name="YUJU_GRAL_REPORT_ALLOW_RETRY" id="gral_retry_off" value="0" {if $config.YUJU_GRAL_REPORT_ALLOW_RETRY != '1' && $config.YUJU_GRAL_REPORT_ALLOW_RETRY !== 1}checked="checked"{/if}>
+                                <label for="gral_retry_off">No</label>
+                                <a class="slide-button btn"></a>
+                            </span>
+                            <p class="help-block">Excepción al límite diario: si está activo, el botón «Solicitar reporte ahora» sigue habilitado aunque el cupo local esté agotado. La API de Yuju podría seguir rechazando la solicitud. No afecta al cron programado.</p>
+                        </div>
+                    </div>
+
+                    <div class="form-group">
                         <label class="control-label col-lg-3">Última solicitud / completado</label>
                         <div class="col-lg-9">
                             <p class="form-control-static">
@@ -919,7 +933,7 @@
                             <button type="button" class="btn btn-primary" id="yuju-gral-request-btn"
                                     data-ajax-url="{$ajax_url|escape:'html':'UTF-8'}"
                                     data-token="{$token|escape:'html':'UTF-8'}"
-                                    {if !$gral_quota.allowed}disabled title="Cupo diario agotado"{/if}>
+                                    {if !$gral_quota.allowed && !$gral_quota.retry_enabled}disabled title="Cupo diario agotado"{/if}>
                                 <i class="icon-cloud-download"></i> Solicitar reporte ahora
                             </button>
                             <a href="{$audit_monitoring_link|escape:'html':'UTF-8'}#yuju-gral-reports" class="btn btn-default">
@@ -1900,7 +1914,7 @@ $(document).ready(function() {
                 }
             } else {
                 $status.text(resp.message || 'Error').removeClass('text-success').addClass('text-danger');
-                if (resp.quota && resp.quota.allowed) {
+                if (resp.quota && (resp.quota.allowed || resp.quota.retry_enabled)) {
                     $btn.prop('disabled', false);
                 }
             }

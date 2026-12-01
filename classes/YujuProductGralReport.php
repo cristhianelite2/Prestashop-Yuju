@@ -119,7 +119,17 @@ class YujuProductGralReport
     }
 
     /**
-     * @return array{allowed:bool,used:int,max:int,utc_day:string,message:?string}
+     * ¿Está habilitado el reintento manual de descarga (excepción al cupo diario)?
+     *
+     * @return bool
+     */
+    public static function isRetryAllowed()
+    {
+        return (bool) (int) YujuConfig::get('YUJU_GRAL_REPORT_ALLOW_RETRY', 0);
+    }
+
+    /**
+     * @return array{allowed:bool,used:int,max:int,utc_day:string,message:?string,retry_enabled:bool}
      */
     public static function getQuotaStatus()
     {
@@ -130,6 +140,7 @@ class YujuProductGralReport
 
         return [
             'allowed' => $allowed,
+            'retry_enabled' => self::isRetryAllowed(),
             'used' => $used,
             'max' => $max,
             'remaining' => max(0, $max - $used),
@@ -264,6 +275,12 @@ class YujuProductGralReport
     {
         $trigger = in_array($trigger, ['manual', 'scheduled', 'webhook'], true) ? $trigger : 'manual';
         $quota = self::getQuotaStatus();
+
+        // Excepción: si está habilitado el reintento en configuración, la solicitud
+        // manual puede ignorar el cupo local (la API de Yuju puede seguir rechazando).
+        if ($trigger === 'manual' && self::isRetryAllowed()) {
+            $force = true;
+        }
 
         if (!$force && !$quota['allowed']) {
             return [
