@@ -138,11 +138,14 @@
                             <i class="icon-save"></i> {l s='Save Configuration' mod='yuju'}
                         </button>
                         
-                        {if isset($oauth_url) && $oauth_url}
-                            <a href="{$oauth_url|escape:'html':'UTF-8'}" class="btn btn-success" target="_blank">
-                                <i class="icon-key"></i> {l s='Authorize with Yuju' mod='yuju'}
-                            </a>
-                        {/if}
+                        <div class="alert alert-info" style="margin-top:15px;">
+                            <strong>Cómo conectar con Yuju:</strong>
+                            <ol style="margin:8px 0 0 18px;">
+                                <li>En Yuju, abre Configuraciones &gt; Aplicaciones y entra a tu aplicación.</li>
+                                <li>Verifica que la "URL de Autenticación" y las "URLs Permitidas" sean las de este módulo (arriba).</li>
+                                <li>Conecta la aplicación a tu tienda desde Yuju. Yuju volverá al módulo con el código y el token se guardará automáticamente.</li>
+                            </ol>
+                        </div>
                     </div>
                 </form>
             {/if}

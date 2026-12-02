@@ -181,24 +181,15 @@
                         </div>
                     </div>
                     
-                    {if $yuju_urls.auth_url}
                     <div class="form-group">
-                        <label class="control-label col-lg-3">
-                            URL de Autorizacion OAuth (informativa)
-                        </label>
-                        <div class="col-lg-9">
-                            <div class="input-group">
-                                <input type="text" class="form-control" value="{$yuju_urls.auth_url|escape:'html':'UTF-8'}" readonly id="auth_url">
-                                <span class="input-group-btn">
-                                    <button class="btn btn-default yuju-copy-button" type="button" data-copy-text="{$yuju_urls.auth_url|escape:'html':'UTF-8'}">
-                                        <i class="icon-copy"></i> Copiar
-                                    </button>
-                                </span>
+                        <div class="col-lg-9 col-lg-offset-3">
+                            <div class="alert alert-info">
+                                <strong>Cómo conectar con Yuju:</strong> la conexión se inicia desde Yuju, no desde este módulo.
+                                En Yuju, ve a Configuraciones &gt; Aplicaciones, abre tu aplicación y conéctala a tu tienda.
+                                Yuju volverá a la "URL de autenticación" de abajo con un código y el módulo guardará el token automáticamente.
                             </div>
-                            <p class="help-block">URL generada por el modulo para iniciar OAuth. No siempre se usa como campo directo al crear la app.</p>
                         </div>
                     </div>
-                    {/if}
                     
                     <div class="form-group">
                         <label class="control-label col-lg-3">

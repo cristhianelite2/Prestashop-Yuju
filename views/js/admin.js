@@ -423,6 +423,11 @@ var YujuAdmin = {
         var $button = $('#yuju-oauth-authorize');
         var $status = $('#yuju-oauth-status');
 
+        // Flujo documentado por Yuju: la conexión se inicia desde Yuju
+        // (Configuraciones > Aplicaciones), que redirige a la URL de autenticación con ?code=.
+        self.showAlert('Conecta la aplicación desde Yuju (Configuraciones > Aplicaciones). Yuju volverá a este módulo con el código y el token se guardará automáticamente.', 'info');
+        return;
+
         $button.prop('disabled', true).html('<i class="icon-refresh yuju-spin"></i> Iniciando autorización...');
         $status.removeClass().addClass('yuju-status syncing').text('Iniciando...');
 
