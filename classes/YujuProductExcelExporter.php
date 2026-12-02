@@ -16,6 +16,9 @@ class YujuProductExcelExporter
     private const SHEET = 'xl/worksheets/sheet1.xml';
     private const FIRST_DATA_ROW = 3;
 
+    /** Resumen de la última exportación. */
+    public $stats = ['products' => 0, 'without_sku' => 0, 'rows' => 0];
+
     /** Columnas de la plantilla (letra => encabezado, solo las que rellenamos). */
     private const COL_SKU = 'A';
     private const COL_STOCK = 'J';
@@ -49,6 +52,13 @@ class YujuProductExcelExporter
         }
 
         $rows = $this->collectRows((int) $idLang, (int) $idShop, $onlyActive);
+        $this->stats['rows'] = count($rows);
+        if (!$rows) {
+            $zip->close();
+            @unlink($tmp);
+
+            return null;
+        }
         $xml = $this->injectRows($xml, $rows);
 
         $zip->addFromString(self::SHEET, $xml);
@@ -70,6 +80,7 @@ class YujuProductExcelExporter
         $ids = Db::getInstance()->executeS($sql) ?: [];
 
         $rows = [];
+        $this->stats['products'] = count($ids);
         foreach ($ids as $r) {
             $product = new Product((int) $r['id_product'], false, $idLang, $idShop);
             if (!Validate::isLoadedObject($product)) {
@@ -111,6 +122,8 @@ class YujuProductExcelExporter
         // combinación (con el del producto se duplicarían SKUs entre variaciones).
         $sku = $combination ? ($combination['reference'] ?? '') : $product->reference;
         if (trim((string) $sku) === '') {
+            ++$this->stats['without_sku'];
+
             return null;
         }
 
@@ -165,6 +178,8 @@ class YujuProductExcelExporter
         }
 
         $xml = substr($xml, 0, $start) . $out . substr($xml, $end);
+        $xml = preg_replace('/topLeftCell="[^"]*"/', 'topLeftCell="A1"', $xml, 1);
+        $xml = preg_replace('/<selection [^>]*\/>/', '<selection pane="topLeft" activeCell="A3" activeCellId="0" sqref="A3"/>', $xml, 1);
         $last = max(self::FIRST_DATA_ROW, $r - 1);
 
         return preg_replace('/<dimension ref="[^"]*"\/>/', '<dimension ref="A1:FH' . $last . '"/>', $xml, 1);

@@ -237,6 +237,8 @@ class AdminYujuConfigurationController extends ModuleAdminController
             'yuju_hooks_all_active' => $yuju_hooks_all_active,
             'yuju_tables_status' => $yuju_tables_status,
             'yuju_tables_all_present' => $yuju_tables_all_present,
+            'yuju_export_shops' => Shop::isFeatureActive() ? Shop::getShops(true) : [],
+            'yuju_export_current_shop' => (int) $this->context->shop->id,
             'oauth_url' => $auth_url,
             'oauth_auth_url' => $auth_url,
             'module_path' => $this->module->getPathUri(),
@@ -478,15 +480,39 @@ class AdminYujuConfigurationController extends ModuleAdminController
     {
         require_once dirname(__FILE__) . '/../../classes/YujuProductExcelExporter.php';
 
+        $idShop = (int) Tools::getValue('export_id_shop', (int) $this->context->shop->id);
+        if ($idShop <= 0) {
+            $idShop = (int) Configuration::get('PS_SHOP_DEFAULT');
+        }
+
+        if ($idShop !== (int) $this->context->shop->id && class_exists('Shop')) {
+            // Que precios y stock se calculen para la tienda elegida.
+            Shop::setContext(Shop::CONTEXT_SHOP, $idShop);
+            $this->context->shop = new Shop($idShop);
+        }
+
         try {
             $exporter = new YujuProductExcelExporter();
             $path = $exporter->build(
                 (int) $this->context->language->id,
-                (int) $this->context->shop->id,
+                $idShop,
                 !Tools::getValue('include_inactive')
             );
         } catch (Exception $e) {
             $this->errors[] = 'No se pudo generar el Excel: ' . $e->getMessage();
+
+            return;
+        }
+
+        if ($path === null) {
+            $st = $exporter->stats;
+            $this->errors[] = sprintf(
+                'No hay productos para exportar en la tienda %d: %d producto(s) encontrado(s), %d sin SKU (referencia) omitido(s). '
+                . 'Revisa la tienda seleccionada, marca "Incluir productos inactivos" o asigna referencias.',
+                $idShop,
+                (int) $st['products'],
+                (int) $st['without_sku']
+            );
 
             return;
         }

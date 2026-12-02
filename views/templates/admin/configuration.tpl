@@ -1139,6 +1139,15 @@
             <div class="panel-heading"><i class="icon-download"></i> Exportar productos a Excel (formato Yuju)</div>
             <form action="{$current_index|escape:'html':'UTF-8'}&token={$token|escape:'html':'UTF-8'}" method="post" class="form-inline">
                 <p class="help-block">Genera un .xlsx con la plantilla de actualización de productos de Yuju rellenando solo SKU, stock y precio (con impuestos). Una fila por producto o por variación (combinación); los que no tienen SKU se omiten.</p>
+                {if !empty($yuju_export_shops)}
+                <label style="margin-right:15px;">Tienda
+                    <select name="export_id_shop" class="form-control" style="display:inline-block;width:auto;">
+                        {foreach from=$yuju_export_shops item=shop_row}
+                            <option value="{$shop_row.id_shop|intval}"{if $shop_row.id_shop == $yuju_export_current_shop} selected{/if}>{$shop_row.name|escape:'html':'UTF-8'}</option>
+                        {/foreach}
+                    </select>
+                </label>
+                {/if}
                 <label style="margin-right:15px;"><input type="checkbox" name="include_inactive" value="1"> Incluir productos inactivos</label>
                 <button type="submit" name="exportProductsExcel" value="1" class="btn btn-primary">
                     <i class="icon-download"></i> Descargar Excel
