@@ -36,6 +36,7 @@ class YujuOAuth extends ObjectModel
     private $client_secret;
     private $redirect_uri;
     private $logger;
+    private $http_trace = [];
 
     public function __construct()
     {
@@ -397,6 +398,8 @@ class YujuOAuth extends ObjectModel
         $curl_error = curl_error($ch);
         curl_close($ch);
 
+        $this->recordHttpExchange($data, $http_code, $response_body, $curl_error);
+
         if ($curl_error) {
             return $this->createErrorResponse('cURL Error: ' . $curl_error);
         }
@@ -421,6 +424,52 @@ class YujuOAuth extends ObjectModel
 
         $error_message = $response_data['message'] ?? 'Error desconocido';
         return $this->createErrorResponse($error_message, $http_code);
+    }
+
+    /**
+     * Peticiones HTTP hechas a Yuju con sus respuestas (credenciales enmascaradas).
+     */
+    public function getHttpTrace()
+    {
+        return $this->http_trace;
+    }
+
+    private function recordHttpExchange($data, $http_code, $response_body, $curl_error)
+    {
+        $shown = [];
+        foreach ($data as $key => $value) {
+            if ($key === 'secret_key' || $key === 'client_id') {
+                $shown[$key] = $this->maskValue((string) $value);
+            } else {
+                $value = (string) $value;
+                $shown[$key] = substr($value, 0, 10) . '… (' . strlen($value) . ' caracteres)';
+            }
+        }
+
+        $body = is_string($response_body) ? $response_body : '';
+        if (strlen($body) > 1000) {
+            $body = substr($body, 0, 1000) . '…';
+        }
+
+        $this->http_trace[] = [
+            'title' => 'Canje enviando: ' . implode(' + ', array_diff(array_keys($data), ['client_id', 'secret_key'])),
+            'request' => "POST " . self::TOKEN_ENDPOINT . "
+"
+                . "Content-Type: application/json
+Accept: application/json
+
+"
+                . json_encode($shown, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+            'response' => $curl_error
+                ? 'Error cURL: ' . $curl_error
+                : 'HTTP ' . (int) $http_code . "
+" . ($body !== '' ? $body : '(cuerpo vacío)'),
+            'expected' => "HTTP 200
+{\"token\": \"<token de acceso>\"}
+
+"
+                . "(Error documentado: HTTP 403 {\"message\": \"auth code expired\"})",
+        ];
     }
 
     /**

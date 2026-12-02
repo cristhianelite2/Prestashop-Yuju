@@ -84,35 +84,23 @@
 
                     {if isset($debug_info.oauth_trace)}
                         <hr style="margin: 10px 0;">
-                        <strong>Diagnóstico OAuth:</strong><br>
-                        {if isset($debug_info.oauth_trace.oauth_debug.credential_diagnostics.runtime)}
-                            <strong>Estado runtime:</strong><br>
-                            &nbsp;&nbsp;is_configured = {$debug_info.oauth_trace.oauth_debug.credential_diagnostics.runtime.is_configured|escape:'html':'UTF-8'}<br>
-                            &nbsp;&nbsp;client_id_current = {$debug_info.oauth_trace.oauth_debug.credential_diagnostics.runtime.client_id_current|default:'(vacío)'|escape:'html':'UTF-8'}<br>
-                            &nbsp;&nbsp;client_secret_current = {$debug_info.oauth_trace.oauth_debug.credential_diagnostics.runtime.client_secret_current|default:'(vacío)'|escape:'html':'UTF-8'}<br>
-                            &nbsp;&nbsp;client_id_length = {$debug_info.oauth_trace.oauth_debug.credential_diagnostics.runtime.client_id_length|escape:'html':'UTF-8'}<br>
-                            &nbsp;&nbsp;client_secret_length = {$debug_info.oauth_trace.oauth_debug.credential_diagnostics.runtime.client_secret_length|escape:'html':'UTF-8'}<br>
+                        {if isset($debug_info.oauth_trace.callback)}
+                            <strong>Redirección de Yuju a este módulo</strong>
+                            <pre style="white-space:pre-wrap;word-break:break-all;">Recibido:  {$debug_info.oauth_trace.callback.received|escape:'html':'UTF-8'}
+Esperado:  {$debug_info.oauth_trace.callback.expected|escape:'html':'UTF-8'}</pre>
                         {/if}
+                        {if isset($debug_info.oauth_trace.http_trace)}
+                            <strong>Peticiones a Yuju y respuestas</strong>
+                            {foreach from=$debug_info.oauth_trace.http_trace item=ex name=ex}
+                                <div style="margin-top:8px;"><em>{$smarty.foreach.ex.iteration}. {$ex.title|escape:'html':'UTF-8'}</em></div>
+                                <pre style="white-space:pre-wrap;word-break:break-all;"><strong>Petición</strong>
+{$ex.request|escape:'html':'UTF-8'}
 
-                        {if isset($debug_info.oauth_trace.oauth_debug.credential_diagnostics.stored_token)}
-                            <strong>Token guardado:</strong><br>
-                            &nbsp;&nbsp;exists = {$debug_info.oauth_trace.oauth_debug.credential_diagnostics.stored_token.exists|escape:'html':'UTF-8'}, len = {$debug_info.oauth_trace.oauth_debug.credential_diagnostics.stored_token.length|escape:'html':'UTF-8'}, masked = {$debug_info.oauth_trace.oauth_debug.credential_diagnostics.stored_token.masked|default:'(vacío)'|escape:'html':'UTF-8'}<br>
-                        {/if}
-                        {if isset($debug_info.oauth_trace.ref_exchange_result)}
-                            <strong>Canje del ref:</strong> {$debug_info.oauth_trace.ref_exchange_result.message|default:'(sin mensaje)'|escape:'html':'UTF-8'} (ref len = {$debug_info.oauth_trace.ref_exchange_result.ref_length|escape:'html':'UTF-8'})<br>
-                        {/if}
+<strong>Respuesta recibida</strong>
+{$ex.response|escape:'html':'UTF-8'}
 
-                        {if isset($debug_info.oauth_trace.oauth_debug.credential_diagnostics.sources)}
-                            <strong>Fuentes revisadas:</strong><br>
-                            {foreach from=$debug_info.oauth_trace.oauth_debug.credential_diagnostics.sources key=source_name item=source_values}
-                                &nbsp;&nbsp;<strong>{$source_name|escape:'html':'UTF-8'}</strong><br>
-                                {foreach from=$source_values key=field_name item=field_info}
-                                    {if is_array($field_info)}
-                                        &nbsp;&nbsp;&nbsp;&nbsp;{$field_name|escape:'html':'UTF-8'} => exists={$field_info.exists|escape:'html':'UTF-8'}, len={$field_info.length|escape:'html':'UTF-8'}, masked={$field_info.masked|default:'(vacío)'|escape:'html':'UTF-8'}<br>
-                                    {else}
-                                        &nbsp;&nbsp;&nbsp;&nbsp;{$field_name|escape:'html':'UTF-8'} => {$field_info|escape:'html':'UTF-8'}<br>
-                                    {/if}
-                                {/foreach}
+<strong>Respuesta esperada</strong>
+{$ex.expected|escape:'html':'UTF-8'}</pre>
                             {/foreach}
                         {/if}
                     {/if}

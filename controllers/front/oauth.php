@@ -95,14 +95,11 @@ class YujuOauthModuleFrontController extends ModuleFrontController
                     . 'Si persiste, contacta a soporte de Yuju. '
                     . '[Respuesta de Yuju al canjear el ref: ' . ($ref_result['message'] ?? 'sin mensaje') . ']',
                     [
-                        'ref_exchange_result' => [
-                            'success' => false,
-                            'message' => $ref_result['message'] ?? null,
-                            'ref_length' => strlen((string) Tools::getValue('ref')),
+                        'callback' => [
+                            'received' => 'GET /module/yuju/oauth?ref=<ref de ' . strlen((string) Tools::getValue('ref')) . ' caracteres>',
+                            'expected' => 'GET /module/yuju/oauth?code=<código de autorización>',
                         ],
-                        'oauth_debug' => [
-                            'credential_diagnostics' => $ref_oauth->getMaskedDiagnostics(),
-                        ],
+                        'http_trace' => $ref_oauth->getHttpTrace(),
                     ]
                 );
                 return;
@@ -172,6 +169,11 @@ class YujuOauthModuleFrontController extends ModuleFrontController
                 $this->handleAuthError($error_message, [
                     'oauth_result' => $token_data,
                     'oauth_debug' => $oauth_debug,
+                    'callback' => [
+                        'received' => 'GET /module/yuju/oauth?code=<código de ' . strlen((string) $code) . ' caracteres>',
+                        'expected' => 'GET /module/yuju/oauth?code=<código de autorización>',
+                    ],
+                    'http_trace' => $oauth->getHttpTrace(),
                 ]);
                 return;
             }
