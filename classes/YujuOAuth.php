@@ -141,6 +141,10 @@ class YujuOAuth extends ObjectModel
             'code' => $code,
         ];
 
+        // Limpiar el token anterior (conservando las credenciales) antes de
+        // recibir el nuevo, para que no sobreviva nada de la cuenta previa.
+        $this->clearTokenKeepingCredentials();
+
         try {
             $response = $this->makeTokenRequest($data);
 
@@ -548,6 +552,22 @@ class YujuOAuth extends ObjectModel
     /**
      * Elimina los datos del token almacenados.
      */
+    private function clearTokenKeepingCredentials()
+    {
+        try {
+            Db::getInstance()->execute(
+                'UPDATE `' . _DB_PREFIX_ . 'yuju_oauth_tokens`
+                 SET access_token = NULL, refresh_token = NULL, token_expires = NULL, scope = NULL,
+                     client_id = \'' . pSQL((string) $this->client_id) . '\',
+                     client_secret = \'' . pSQL((string) $this->client_secret) . '\',
+                     updated_at = \'' . pSQL(date('Y-m-d H:i:s')) . '\''
+            );
+            $this->logger->log('info', 'Token anterior limpiado antes de solicitar el nuevo');
+        } catch (Exception $e) {
+            $this->logger->log('warning', 'No se pudo limpiar el token anterior', ['error' => $e->getMessage()]);
+        }
+    }
+
     private function clearStoredTokenData()
     {
         return Db::getInstance()->delete('yuju_oauth_tokens', '1=1');
