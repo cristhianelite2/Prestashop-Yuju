@@ -452,6 +452,7 @@ class YujuOAuth extends ObjectModel
         }
 
         $this->http_trace[] = [
+            'http_code' => (int) $http_code,
             'title' => 'Canje enviando: ' . implode(' + ', array_diff(array_keys($data), ['client_id', 'secret_key'])),
             'request' => "POST " . self::TOKEN_ENDPOINT . "
 "
