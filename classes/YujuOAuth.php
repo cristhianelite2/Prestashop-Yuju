@@ -169,6 +169,56 @@ class YujuOAuth extends ObjectModel
     }
 
     /**
+     * Intenta canjear un "ref" (devuelto por Yuju en lugar de "code") probando
+     * distintos nombres de parámetro. Devuelve el primer éxito o el resumen de intentos.
+     */
+    public function exchangeRefForToken($ref)
+    {
+        $this->hydrateCredentialsFromStorage();
+
+        if (!$this->isConfigured()) {
+            return $this->createErrorResponse('Credenciales OAuth no configuradas');
+        }
+
+        $this->clearTokenKeepingCredentials();
+
+        $base = ['client_id' => $this->client_id, 'secret_key' => $this->client_secret];
+        $variants = [
+            'ref' => ['ref' => $ref],
+            'ref+code' => ['ref' => $ref, 'code' => $ref],
+            'code' => ['code' => $ref],
+        ];
+
+        $attempts = [];
+        foreach ($variants as $name => $extra) {
+            try {
+                $response = $this->makeTokenRequest($base + $extra);
+            } catch (Exception $e) {
+                $attempts[$name] = $e->getMessage();
+                continue;
+            }
+
+            if (!empty($response['success'])) {
+                $this->saveTokenData($response['data']);
+                $this->logger->log('info', 'Token obtenido canjeando ref', ['variant' => $name]);
+
+                return ['success' => true, 'message' => 'Token obtenido exitosamente', 'variant' => $name];
+            }
+
+            $attempts[$name] = $response['message'] ?? 'sin mensaje';
+        }
+
+        $summary = [];
+        foreach ($attempts as $name => $msg) {
+            $summary[] = $name . ': ' . $msg;
+        }
+
+        $this->logger->log('error', 'Falló el canje del ref', ['attempts' => $attempts]);
+
+        return $this->createErrorResponse(implode(' | ', $summary));
+    }
+
+    /**
      * Refresca el access token usando el refresh token.
      */
     public function refreshToken()

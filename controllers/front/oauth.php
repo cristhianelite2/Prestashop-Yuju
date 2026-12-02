@@ -77,7 +77,7 @@ class YujuOauthModuleFrontController extends ModuleFrontController
                 // Intento: canjear el ref como si fuera el code, con las credenciales
                 // actuales (las nuevas). Si Yuju lo acepta, el token anterior se reemplaza.
                 $ref_oauth = new YujuOAuth();
-                $ref_result = $ref_oauth->exchangeCodeForToken((string) Tools::getValue('ref'));
+                $ref_result = $ref_oauth->exchangeRefForToken((string) Tools::getValue('ref'));
                 $logger->forceDebug('Intento de canje de ref como code', [
                     'success' => !empty($ref_result['success']),
                     'message' => $ref_result['message'] ?? null,
