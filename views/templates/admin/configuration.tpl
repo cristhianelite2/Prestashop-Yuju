@@ -75,17 +75,6 @@
             {/if}
         {/if}
         
-        <div class="panel">
-            <div class="panel-heading"><i class="icon-download"></i> Exportar productos a Excel (formato Yuju)</div>
-            <form action="{$current_index|escape:'html':'UTF-8'}&token={$token|escape:'html':'UTF-8'}" method="post" class="form-inline">
-                <p class="help-block">Genera un .xlsx con la plantilla de actualización de productos de Yuju rellenando solo SKU, stock y precio (con impuestos). Una fila por producto o por variación (combinación); los que no tienen SKU se omiten.</p>
-                <label style="margin-right:15px;"><input type="checkbox" name="include_inactive" value="1"> Incluir productos inactivos</label>
-                <button type="submit" name="exportProductsExcel" value="1" class="btn btn-primary">
-                    <i class="icon-download"></i> Descargar Excel
-                </button>
-            </form>
-        </div>
-
         <form id="configuration_form" class="defaultForm form-horizontal" action="{$current_index|escape:'html':'UTF-8'}&token={$token|escape:'html':'UTF-8'}" method="post" enctype="multipart/form-data">
 
             <div class="yuju-config-toolbar">
@@ -1145,6 +1134,17 @@
                 </button>
             </div>
         </form>
+
+        <div class="panel">
+            <div class="panel-heading"><i class="icon-download"></i> Exportar productos a Excel (formato Yuju)</div>
+            <form action="{$current_index|escape:'html':'UTF-8'}&token={$token|escape:'html':'UTF-8'}" method="post" class="form-inline">
+                <p class="help-block">Genera un .xlsx con la plantilla de actualización de productos de Yuju rellenando solo SKU, stock y precio (con impuestos). Una fila por producto o por variación (combinación); los que no tienen SKU se omiten.</p>
+                <label style="margin-right:15px;"><input type="checkbox" name="include_inactive" value="1"> Incluir productos inactivos</label>
+                <button type="submit" name="exportProductsExcel" value="1" class="btn btn-primary">
+                    <i class="icon-download"></i> Descargar Excel
+                </button>
+            </form>
+        </div>
     </div>
 </div>
 <script type="text/javascript">
