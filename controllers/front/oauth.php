@@ -92,7 +92,8 @@ class YujuOauthModuleFrontController extends ModuleFrontController
                     . 'Esto suele ocurrir cuando ya existe una conexión previa con otra cuenta de Yuju. '
                     . 'Desconecta la integración anterior en Yuju (o revoca el token en la configuración del módulo), '
                     . 'verifica que el Client ID y Secret correspondan a la cuenta nueva y vuelve a autorizar. '
-                    . 'Si persiste, contacta a soporte de Yuju.'
+                    . 'Si persiste, contacta a soporte de Yuju. '
+                    . '[Respuesta de Yuju al canjear el ref: ' . ($ref_result['message'] ?? 'sin mensaje') . ']'
                 );
             }
 
