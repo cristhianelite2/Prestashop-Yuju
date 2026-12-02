@@ -1774,6 +1774,23 @@ class AdminYujuConfigurationController extends ModuleAdminController
         }
 
         try {
+            // Detectar cambio de cuenta (Client ID o Secret distintos a los guardados).
+            $prev_row = Db::getInstance()->getRow(
+                'SELECT client_id, client_secret FROM `' . _DB_PREFIX_ . 'yuju_oauth_tokens` ORDER BY id DESC'
+            );
+            $prev_id = (string) YujuConfig::get('YUJU_CLIENT_ID', $prev_row['client_id'] ?? '');
+            $prev_secret = (string) YujuConfig::get('YUJU_CLIENT_SECRET', $prev_row['client_secret'] ?? '');
+            $credentials_changed = ($prev_id !== '' && $prev_id !== (string) $client_id)
+                || ($prev_secret !== '' && $prev_secret !== (string) $client_secret)
+                || (($prev_row['client_id'] ?? $client_id) !== (string) $client_id);
+
+            if ($credentials_changed) {
+                // Reemplaza la cuenta: guarda credenciales nuevas en todas las llaves
+                // y elimina el token de la cuenta anterior.
+                $oauth_replace = new YujuOAuth();
+                $oauth_replace->updateCredentials($client_id, $client_secret);
+            }
+
             // Guardar credenciales OAuth tambien en YujuConfig.
             // YujuOAuth::__construct() lee YUJU_CLIENT_ID/YUJU_CLIENT_SECRET desde YujuConfig.
             YujuConfig::set('YUJU_CLIENT_ID', $client_id, 'string');

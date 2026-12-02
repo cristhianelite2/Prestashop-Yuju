@@ -596,11 +596,25 @@ class YujuOAuth extends ObjectModel
         $this->client_id = $client_id;
         $this->client_secret = $client_secret;
 
-        YujuConfig::set('YUJU_CLIENT_ID', $client_id);
-        YujuConfig::set('YUJU_CLIENT_SECRET', $client_secret);
+        // Reemplazo completo de cuenta: guardar en todas las llaves/fuentes
+        // para que ninguna copia vieja gane en los fallbacks del constructor.
+        $this->persistCredentials($client_id, $client_secret);
 
+        // Invalidar el token de la cuenta anterior y el estado OAuth pendiente.
         $this->clearStoredTokenData();
-        $this->logger->log('info', 'Credenciales OAuth actualizadas');
+        YujuConfig::set('YUJU_OAUTH_STATE', '');
+        YujuConfig::set('YUJU_OAUTH_PENDING_CLIENT_ID', $client_id);
+        YujuConfig::set('YUJU_OAUTH_PENDING_CLIENT_SECRET', $client_secret);
+
+        // Dejar un registro con las credenciales nuevas (sin token) en la tabla OAuth.
+        Db::getInstance()->insert('yuju_oauth_tokens', [
+            'client_id' => pSQL($client_id),
+            'client_secret' => pSQL($client_secret),
+            'created_at' => date('Y-m-d H:i:s'),
+            'updated_at' => date('Y-m-d H:i:s'),
+        ]);
+
+        $this->logger->log('info', 'Credenciales OAuth reemplazadas y token anterior eliminado');
     }
 
     /**

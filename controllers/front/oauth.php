@@ -74,6 +74,19 @@ class YujuOauthModuleFrontController extends ModuleFrontController
                 $logger->forceDebug('OAuth callback with ref but without code', [
                     'ref_length' => strlen((string) Tools::getValue('ref')),
                 ]);
+                // Intento: canjear el ref como si fuera el code, con las credenciales
+                // actuales (las nuevas). Si Yuju lo acepta, el token anterior se reemplaza.
+                $ref_oauth = new YujuOAuth();
+                $ref_result = $ref_oauth->exchangeCodeForToken((string) Tools::getValue('ref'));
+                $logger->forceDebug('Intento de canje de ref como code', [
+                    'success' => !empty($ref_result['success']),
+                    'message' => $ref_result['message'] ?? null,
+                ]);
+                if (!empty($ref_result['success'])) {
+                    $this->handleAuthSuccess();
+                    return;
+                }
+
                 throw new Exception(
                     'Yuju respondió con una referencia ("ref") en lugar de un código de autorización. '
                     . 'Esto suele ocurrir cuando ya existe una conexión previa con otra cuenta de Yuju. '
