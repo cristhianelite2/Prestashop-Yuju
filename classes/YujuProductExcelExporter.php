@@ -18,27 +18,8 @@ class YujuProductExcelExporter
 
     /** Columnas de la plantilla (letra => encabezado, solo las que rellenamos). */
     private const COL_SKU = 'A';
-    private const COL_NAME = 'B';
-    private const COL_DESC = 'C';
-    private const COL_BRAND = 'D';
-    private const COL_TAX = 'H';
     private const COL_STOCK = 'J';
     private const COL_PRICE = 'K';
-    private const COL_AVAIL = 'P';
-    private const COL_COND = 'S';
-    private const COL_DIM_UNIT = 'V';
-    private const COL_WIDTH = 'W';
-    private const COL_HEIGHT = 'X';
-    private const COL_DEPTH = 'Y';
-    private const COL_WEIGHT_UNIT = 'AC';
-    private const COL_PKG_WEIGHT = 'AE';
-    private const COL_WEIGHT = 'AG';
-    private const COL_MPN = 'AK';
-    private const COL_COST = 'CW';
-    private const COL_EAN = 'CY';
-    private const COL_UPC = 'CZ';
-
-    private const ALLOWED_TAX = ['0', '5', '8', '10', '10.5', '16', '19', '21'];
 
     /**
      * Construye el archivo y devuelve su ruta temporal.
@@ -101,7 +82,9 @@ class YujuProductExcelExporter
                 : [];
 
             if (empty($combinations)) {
-                $rows[] = $this->buildRow($product, $brand, null, $idShop);
+                if ($built = $this->buildRow($product, $brand, null, $idShop)) {
+                    $rows[] = $built;
+                }
                 continue;
             }
 
@@ -111,7 +94,9 @@ class YujuProductExcelExporter
                 $byAttr[(int) $c['id_product_attribute']] = $c;
             }
             foreach ($byAttr as $idAttr => $c) {
-                $rows[] = $this->buildRow($product, $brand, $c, $idShop);
+                if ($built = $this->buildRow($product, $brand, $c, $idShop)) {
+                    $rows[] = $built;
+                }
             }
         }
 
@@ -122,11 +107,12 @@ class YujuProductExcelExporter
     {
         $idAttr = $combination ? (int) $combination['id_product_attribute'] : 0;
 
-        $sku = $combination && !empty($combination['reference'])
-            ? $combination['reference']
-            : $product->reference;
-        $ean = $combination && !empty($combination['ean13']) ? $combination['ean13'] : $product->ean13;
-        $upc = $combination && !empty($combination['upc']) ? $combination['upc'] : $product->upc;
+        // El SKU identifica la oferta en Yuju. En variaciones se usa solo el de la
+        // combinación (con el del producto se duplicarían SKUs entre variaciones).
+        $sku = $combination ? ($combination['reference'] ?? '') : $product->reference;
+        if (trim((string) $sku) === '') {
+            return null;
+        }
 
         $price = (float) Product::getPriceStatic(
             (int) $product->id,
@@ -139,55 +125,11 @@ class YujuProductExcelExporter
         );
         $stock = max(0, (int) StockAvailable::getQuantityAvailableByProduct((int) $product->id, $idAttr, (int) $idShop));
 
-        $weight = (float) $product->weight + ($combination ? (float) $combination['weight'] : 0);
-
-        $taxRate = '';
-        $rate = (float) Tax::getProductTaxRate((int) $product->id);
-        $rateKey = rtrim(rtrim(number_format($rate, 1, '.', ''), '0'), '.');
-        if (in_array($rateKey, self::ALLOWED_TAX, true)) {
-            $taxRate = $rateKey . '%';
-        }
-
-        $name = $product->name;
-        if ($combination) {
-            $attrNames = [];
-            foreach (Product::getAttributesParams((int) $product->id, $idAttr) as $a) {
-                $attrNames[] = $a['name'];
-            }
-            if ($attrNames) {
-                $name .= ' - ' . implode(' / ', $attrNames);
-            }
-        }
-
-        $row = [
+        return [
             self::COL_SKU => (string) $sku,
-            self::COL_NAME => (string) $name,
-            self::COL_DESC => trim(strip_tags((string) $product->description)) ?: trim(strip_tags((string) $product->description_short)),
-            self::COL_BRAND => (string) $brand,
-            self::COL_TAX => $taxRate,
             self::COL_STOCK => $stock,
             self::COL_PRICE => $price,
-            self::COL_AVAIL => $stock > 0 ? 'En stock' : 'Fuera de stock',
-            self::COL_COND => $product->condition === 'used' ? 'Usado' : 'Nuevo',
-            self::COL_MPN => (string) $product->mpn,
-            self::COL_COST => (float) $product->wholesale_price > 0 ? (float) $product->wholesale_price : '',
-            self::COL_EAN => (string) $ean,
-            self::COL_UPC => (string) $upc,
         ];
-
-        if ((float) $product->width > 0 || (float) $product->height > 0 || (float) $product->depth > 0) {
-            $row[self::COL_DIM_UNIT] = 'cm';
-            $row[self::COL_WIDTH] = (float) $product->width;
-            $row[self::COL_HEIGHT] = (float) $product->height;
-            $row[self::COL_DEPTH] = (float) $product->depth;
-        }
-        if ($weight > 0) {
-            $row[self::COL_WEIGHT_UNIT] = 'kg';
-            $row[self::COL_WEIGHT] = $weight;
-            $row[self::COL_PKG_WEIGHT] = $weight;
-        }
-
-        return $row;
     }
 
     private function injectRows($xml, array $rows)
