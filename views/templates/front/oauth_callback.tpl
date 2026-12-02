@@ -94,6 +94,14 @@
                             &nbsp;&nbsp;client_secret_length = {$debug_info.oauth_trace.oauth_debug.credential_diagnostics.runtime.client_secret_length|escape:'html':'UTF-8'}<br>
                         {/if}
 
+                        {if isset($debug_info.oauth_trace.oauth_debug.credential_diagnostics.stored_token)}
+                            <strong>Token guardado:</strong><br>
+                            &nbsp;&nbsp;exists = {$debug_info.oauth_trace.oauth_debug.credential_diagnostics.stored_token.exists|escape:'html':'UTF-8'}, len = {$debug_info.oauth_trace.oauth_debug.credential_diagnostics.stored_token.length|escape:'html':'UTF-8'}, masked = {$debug_info.oauth_trace.oauth_debug.credential_diagnostics.stored_token.masked|default:'(vacío)'|escape:'html':'UTF-8'}<br>
+                        {/if}
+                        {if isset($debug_info.oauth_trace.ref_exchange_result)}
+                            <strong>Canje del ref:</strong> {$debug_info.oauth_trace.ref_exchange_result.message|default:'(sin mensaje)'|escape:'html':'UTF-8'} (ref len = {$debug_info.oauth_trace.ref_exchange_result.ref_length|escape:'html':'UTF-8'})<br>
+                        {/if}
+
                         {if isset($debug_info.oauth_trace.oauth_debug.credential_diagnostics.sources)}
                             <strong>Fuentes revisadas:</strong><br>
                             {foreach from=$debug_info.oauth_trace.oauth_debug.credential_diagnostics.sources key=source_name item=source_values}

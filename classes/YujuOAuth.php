@@ -694,6 +694,24 @@ class YujuOAuth extends ObjectModel
         return $response;
     }
 
+    /**
+     * Diagnóstico enmascarado (credenciales usadas, fuentes y token guardado).
+     * Nunca devuelve valores completos.
+     */
+    public function getMaskedDiagnostics()
+    {
+        $diagnostics = $this->buildCredentialDiagnostics();
+        $stored = $this->getStoredTokenData();
+        $access = is_array($stored) ? ($stored['access_token'] ?? null) : null;
+        $diagnostics['stored_token'] = [
+            'exists' => !empty($access),
+            'length' => is_string($access) ? strlen($access) : 0,
+            'masked' => $this->maskValue($access),
+        ];
+
+        return $diagnostics;
+    }
+
     private function buildCredentialDiagnostics()
     {
         $source_config = [
