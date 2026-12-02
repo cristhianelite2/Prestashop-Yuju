@@ -471,9 +471,44 @@ class AdminYujuConfigurationController extends ModuleAdminController
         }
     }
     
+    /**
+     * Descarga un Excel con el formato de actualización de productos de Yuju.
+     */
+    private function exportProductsExcel()
+    {
+        require_once dirname(__FILE__) . '/../../classes/YujuProductExcelExporter.php';
+
+        try {
+            $exporter = new YujuProductExcelExporter();
+            $path = $exporter->build(
+                (int) $this->context->language->id,
+                (int) $this->context->shop->id,
+                !Tools::getValue('include_inactive')
+            );
+        } catch (Exception $e) {
+            $this->errors[] = 'No se pudo generar el Excel: ' . $e->getMessage();
+
+            return;
+        }
+
+        while (ob_get_level()) {
+            ob_end_clean();
+        }
+        header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+        header('Content-Disposition: attachment; filename="yuju-productos-' . date('Ymd-His') . '.xlsx"');
+        header('Content-Length: ' . filesize($path));
+        header('Cache-Control: no-store');
+        readfile($path);
+        @unlink($path);
+        exit;
+    }
+
     public function postProcess()
     {
-        
+        if (Tools::isSubmit('exportProductsExcel')) {
+            $this->exportProductsExcel();
+        }
+
         if (Tools::isSubmit('submitOAuthConfig')) {
             $this->processOAuthConfiguration();
         } elseif (Tools::isSubmit('submitGeneralConfig')) {
