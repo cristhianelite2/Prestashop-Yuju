@@ -68,6 +68,21 @@ class YujuOauthModuleFrontController extends ModuleFrontController
                 return;
             }
 
+            if (!$code && Tools::getValue('ref')) {
+                // Yuju devolvió un "ref" en lugar de "code": suele ocurrir cuando
+                // ya existe una conexión previa con otra cuenta.
+                $logger->forceDebug('OAuth callback with ref but without code', [
+                    'ref_length' => strlen((string) Tools::getValue('ref')),
+                ]);
+                throw new Exception(
+                    'Yuju respondió con una referencia ("ref") en lugar de un código de autorización. '
+                    . 'Esto suele ocurrir cuando ya existe una conexión previa con otra cuenta de Yuju. '
+                    . 'Desconecta la integración anterior en Yuju (o revoca el token en la configuración del módulo), '
+                    . 'verifica que el Client ID y Secret correspondan a la cuenta nueva y vuelve a autorizar. '
+                    . 'Si persiste, contacta a soporte de Yuju.'
+                );
+            }
+
             if (!$code) {
                 $logger->forceDebug('No authorization code received');
                 throw new Exception('Código de autorización no recibido');
