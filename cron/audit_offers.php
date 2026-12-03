@@ -230,6 +230,16 @@ try {
 
     $logger->info('audit_offers.php finalizado', $progress);
 } catch (Exception $e) {
-    yuju_audit_log('Error: ' . $e->getMessage(), 'error', $is_web);
-    $logger->error('audit_offers.php: ' . $e->getMessage());
+    // Ubicar la línea del módulo que originó el error (las excepciones SQL se lanzan desde Db.php).
+    $origin = basename($e->getFile()) . ':' . $e->getLine();
+    $moduleDir = str_replace('\\', '/', dirname(__DIR__)) . '/';
+    foreach ($e->getTrace() as $frame) {
+        $file = str_replace('\\', '/', (string) ($frame['file'] ?? ''));
+        if (strpos($file, $moduleDir) === 0) {
+            $origin = substr($file, strlen($moduleDir)) . ':' . (int) ($frame['line'] ?? 0);
+            break;
+        }
+    }
+    yuju_audit_log('Error en ' . $origin . ': ' . $e->getMessage(), 'error', $is_web);
+    $logger->error('audit_offers.php (' . $origin . '): ' . $e->getMessage());
 }
