@@ -1306,7 +1306,6 @@ class YujuWebhookManager
         $payload = [
             'url' => (string) ($sub['url'] ?? $this->getWebhookUrl()),
             'topics' => array_values(array_unique($topics)),
-            'is_active' => array_key_exists('is_active', $sub) ? (bool) $sub['is_active'] : true,
         ];
 
         $response = $this->api_client->updateWebhookSubscription((int) $subscription_id, $payload);
