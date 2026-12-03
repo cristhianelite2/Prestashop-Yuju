@@ -123,6 +123,11 @@ class YujuConfig
             // Segundos máx. de trabajo por petición AJAX (varios lotes internos)
             'YUJU_AUDIT_REQUEST_BUDGET' => 25,
 
+            // Órdenes: solo procesar a partir de una fecha (vacío = 7 días antes de instalar)
+            'YUJU_ORDERS_SINCE_ENABLED' => 1,
+            'YUJU_ORDERS_SINCE_DATE' => '',
+            'YUJU_INSTALLED_AT' => '',
+
             // Monitoreo de cambios externos (Excel/importadores que no disparan webhooks)
             'YUJU_EXT_MONITOR_ENABLED' => 0,
             'YUJU_EXT_MONITOR_INTERVAL' => 60, // minutos

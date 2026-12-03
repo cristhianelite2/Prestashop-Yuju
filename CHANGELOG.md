@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-03 — Órdenes a partir de una fecha
+- Configuración → Sincronización: «Órdenes a partir de una fecha» (activado por defecto; fecha inicial = 7 días antes de la instalación del módulo).
+- Las órdenes de Yuju anteriores a esa fecha no se crean en PrestaShop (resultado `skipped_before_cutoff`). Las ya creadas se siguen actualizando. Sin fecha de creación legible, la orden se procesa.
+
 ## 2026-12-02 — Monitoreo de cambios externos (Excel/importadores)
 - Nueva opción en Configuración → Sincronización: «Monitoreo de cambios externos» y «Revisar cambios cada N minutos» (5–10080). `cron.php` ejecuta `cron/external_monitor.php` cuando corresponde.
 - `YujuExternalChangeMonitor`: toma solo los productos con `date_upd` dentro de la ventana desde la última revisión, compara stock y precio contra `last_sync_data` (último valor enviado a Yuju) y envía únicamente las diferencias en una tarea masiva de ofertas. Respeta «Sincronizar Precios/Stock» y la protección de cambios abruptos de precio (>50%).

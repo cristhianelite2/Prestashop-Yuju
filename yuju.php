@@ -1017,6 +1017,11 @@ class Yuju extends Module
             }
         }
 
+        // Referencia para el corte por fecha de órdenes.
+        if ((string) YujuConfig::get('YUJU_INSTALLED_AT', '') === '') {
+            YujuConfig::set('YUJU_INSTALLED_AT', date('Y-m-d H:i:s'), 'string');
+        }
+
         return true;
     }
 

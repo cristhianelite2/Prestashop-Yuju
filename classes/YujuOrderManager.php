@@ -778,6 +778,92 @@ class YujuOrderManager
     }
 
     /**
+     * Fecha de instalación del módulo (Y-m-d H:i:s). En instalaciones anteriores a
+     * esta opción se toma el registro más antiguo de la configuración del módulo.
+     *
+     * @return string
+     */
+    public static function getModuleInstallDate()
+    {
+        $installed = (string) YujuConfig::get('YUJU_INSTALLED_AT', '');
+        if ($installed !== '' && strtotime($installed) !== false) {
+            return $installed;
+        }
+
+        $installed = (string) Db::getInstance()->getValue(
+            'SELECT MIN(created_at) FROM `' . _DB_PREFIX_ . 'yuju_configuration`
+             WHERE created_at > \'2000-01-01\''
+        );
+        if ($installed === '' || strtotime($installed) === false) {
+            $installed = date('Y-m-d H:i:s');
+        }
+        YujuConfig::set('YUJU_INSTALLED_AT', $installed, 'string');
+
+        return $installed;
+    }
+
+    /**
+     * Fecha mínima (Y-m-d) de las órdenes a procesar. Por defecto, una semana
+     * antes de la instalación del módulo.
+     *
+     * @return string
+     */
+    public static function getOrdersSinceDate()
+    {
+        $since = trim((string) YujuConfig::get('YUJU_ORDERS_SINCE_DATE', ''));
+        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $since)) {
+            return $since;
+        }
+
+        return date('Y-m-d', strtotime('-7 days', strtotime(self::getModuleInstallDate())));
+    }
+
+    /**
+     * Devuelve el resultado de "orden omitida" si es anterior a la fecha configurada;
+     * null si debe procesarse.
+     *
+     * @return array|null
+     */
+    protected function checkOrderDateCutoff($yuju_order_id, array $order_data, array $details)
+    {
+        if ((int) YujuConfig::get('YUJU_ORDERS_SINCE_ENABLED', 1) !== 1) {
+            return null;
+        }
+        // Orden ya creada en PrestaShop: no se bloquea.
+        if ((int) $this->findOrderByYujuId($yuju_order_id) > 0) {
+            return null;
+        }
+
+        $raw = (string) ($order_data['order_details']['order_created_at']
+            ?? $order_data['order_created_at'] ?? '');
+        $created = $raw !== '' ? strtotime($raw) : false;
+        if ($created === false) {
+            $this->logger->log('Orden Yuju ' . $yuju_order_id . ' sin fecha de creación legible; no se aplica el corte por fecha.', 'warning');
+
+            return null;
+        }
+
+        $since = self::getOrdersSinceDate();
+        $orderDate = date('Y-m-d', $created);
+        if ($orderDate >= $since) {
+            return null;
+        }
+
+        $message = 'Orden omitida: su fecha (' . $orderDate . ') es anterior a la fecha de inicio configurada (' . $since . ').';
+        $this->logger->log($message . ' Yuju ID: ' . $yuju_order_id, 'info');
+        $details['order_error'] = $message;
+
+        return [
+            'success' => true,
+            'skipped' => true,
+            'status' => 'skipped_before_cutoff',
+            'message' => $message,
+            'yuju_order_id' => $yuju_order_id,
+            'details' => $details,
+        ];
+    }
+
+    /**
      * Cuerpo de creación con lock ya adquirido.
      *
      * @param array $adapted_data
@@ -792,6 +878,14 @@ class YujuOrderManager
         $id_channel = $adapted_data['id_channel'] ?? ($order_data['id_channel'] ?? $order_data['channel_id'] ?? null);
         $channel_name = trim((string) ($adapted_data['channel_name'] ?? ($order_data['channel_name'] ?? ($order_data['channel']['name'] ?? ''))));
         $yuju_reference = (string) ($adapted_data['reference'] ?? $yuju_order_id);
+
+        // Corte por fecha: antes de reclamar el mapping o crear entidades en PrestaShop.
+        // Las órdenes que ya existen en PrestaShop siguen recibiendo actualizaciones.
+        $skip = $this->checkOrderDateCutoff($yuju_order_id, $order_data, $details);
+        if ($skip !== null) {
+            return $skip;
+        }
+
         $outbound = new YujuOrderOutbound($this->api_client, $this->logger);
 
         // Check if order already exists (puede ser null claim, 0 legacy, o > 0 orden real)

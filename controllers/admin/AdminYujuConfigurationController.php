@@ -24,6 +24,7 @@ require_once dirname(__FILE__) . '/../../classes/YujuOAuth.php';
 require_once dirname(__FILE__) . '/../../classes/YujuApiClient.php';
 require_once dirname(__FILE__) . '/../../classes/YujuLogger.php';
 require_once dirname(__FILE__) . '/../../config/config.php';
+require_once dirname(__FILE__) . '/../../classes/YujuOrderManager.php';
 
 class AdminYujuConfigurationController extends ModuleAdminController
 {
@@ -137,6 +138,8 @@ class AdminYujuConfigurationController extends ModuleAdminController
             'YUJU_SYNC_STOCK' => YujuConfig::get('YUJU_SYNC_STOCK', 1),
             'YUJU_SYNC_IMAGES' => YujuConfig::get('YUJU_SYNC_IMAGES', 1),
             'YUJU_SYNC_ORDERS' => YujuConfig::get('YUJU_SYNC_ORDERS', 1),
+            'YUJU_ORDERS_SINCE_ENABLED' => YujuConfig::get('YUJU_ORDERS_SINCE_ENABLED', 1),
+            'YUJU_ORDERS_SINCE_DATE' => YujuOrderManager::getOrdersSinceDate(),
             'YUJU_CLEAN_HTML' => YujuConfig::get('YUJU_CLEAN_HTML', 1),
             'YUJU_ENABLE_BULK_RESEND_PENDING' => YujuConfig::get('YUJU_ENABLE_BULK_RESEND_PENDING', 0),
             'YUJU_EXT_MONITOR_ENABLED' => YujuConfig::get('YUJU_EXT_MONITOR_ENABLED', 0),
@@ -1752,6 +1755,8 @@ class AdminYujuConfigurationController extends ModuleAdminController
             'YUJU_SYNC_STOCK' => (int) Tools::getValue('YUJU_SYNC_STOCK'),
             'YUJU_SYNC_IMAGES' => (int) Tools::getValue('YUJU_SYNC_IMAGES'),
             'YUJU_SYNC_ORDERS' => (int) Tools::getValue('YUJU_SYNC_ORDERS'),
+            'YUJU_ORDERS_SINCE_ENABLED' => (int) Tools::getValue('YUJU_ORDERS_SINCE_ENABLED', 1),
+            'YUJU_ORDERS_SINCE_DATE' => trim((string) Tools::getValue('YUJU_ORDERS_SINCE_DATE', '')),
             'YUJU_CLEAN_HTML' => (int) Tools::getValue('YUJU_CLEAN_HTML'),
             'YUJU_ENABLE_BULK_RESEND_PENDING' => (int) Tools::getValue('YUJU_ENABLE_BULK_RESEND_PENDING'),
             'YUJU_EXT_MONITOR_ENABLED' => (int) Tools::getValue('YUJU_EXT_MONITOR_ENABLED'),
@@ -1831,6 +1836,12 @@ class AdminYujuConfigurationController extends ModuleAdminController
 
         if ($configs['YUJU_EXT_MONITOR_INTERVAL'] < 5 || $configs['YUJU_EXT_MONITOR_INTERVAL'] > 10080) {
             $this->errors[] = $this->trans('El intervalo del monitoreo de cambios externos debe estar entre 5 y 10080 minutos', array(), 'Modules.Yuju.Admin');
+            return;
+        }
+
+        // Vacío = volver al valor por defecto (7 días antes de la instalación).
+        if ($configs['YUJU_ORDERS_SINCE_DATE'] !== '' && !Validate::isDateFormat($configs['YUJU_ORDERS_SINCE_DATE'])) {
+            $this->errors[] = $this->trans('La fecha de inicio de órdenes no es válida (AAAA-MM-DD)', array(), 'Modules.Yuju.Admin');
             return;
         }
 

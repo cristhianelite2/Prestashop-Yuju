@@ -714,7 +714,24 @@
                             <p class="help-block">Habilitar sincronización de órdenes</p>
                         </div>
                     </div>
-                    
+
+                    <div class="form-group">
+                        <label class="control-label col-lg-3">
+                            Órdenes a partir de una fecha
+                        </label>
+                        <div class="col-lg-9">
+                            <span class="switch prestashop-switch fixed-width-lg">
+                                <input type="radio" name="YUJU_ORDERS_SINCE_ENABLED" id="orders_since_on" value="1" {if $config.YUJU_ORDERS_SINCE_ENABLED != '0'}checked="checked"{/if}>
+                                <label for="orders_since_on">Sí</label>
+                                <input type="radio" name="YUJU_ORDERS_SINCE_ENABLED" id="orders_since_off" value="0" {if $config.YUJU_ORDERS_SINCE_ENABLED == '0'}checked="checked"{/if}>
+                                <label for="orders_since_off">No</label>
+                                <a class="slide-button btn"></a>
+                            </span>
+                            <input type="date" name="YUJU_ORDERS_SINCE_DATE" value="{$config.YUJU_ORDERS_SINCE_DATE|escape:'html':'UTF-8'}" class="form-control" style="max-width:220px; margin-top:8px;">
+                            <p class="help-block">Las órdenes de Yuju con fecha anterior a esta no se crean en PrestaShop (las ya creadas se siguen actualizando). Habilitado por defecto, desde una semana antes de la instalación del módulo; deje la fecha vacía para volver a ese valor.</p>
+                        </div>
+                    </div>
+
                     <div class="form-group">
                         <label class="control-label col-lg-3">
                             Forzar Actualización
