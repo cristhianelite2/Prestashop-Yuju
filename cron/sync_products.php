@@ -95,8 +95,7 @@ try {
          WHERE `entity_type` = "products"
          AND `sync_direction` = "yuju_to_prestashop"
          AND `status` = "completed"
-         ORDER BY `start_time` DESC
-         LIMIT 1'
+         ORDER BY `start_time` DESC'
     );
     
     $need_download = true;

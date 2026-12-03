@@ -507,8 +507,7 @@ try {
                 FROM `{$table_name}`
                 WHERE entity_type = 'products' 
                 AND sync_direction = 'yuju_to_prestashop'
-                ORDER BY start_time DESC
-                LIMIT 1"
+                ORDER BY start_time DESC"
             );
         } catch (Exception $e) {
             // Si falla, continuar sin estadísticas
@@ -520,8 +519,7 @@ try {
                 FROM `{$table_name}`
                 WHERE entity_type = 'products' 
                 AND sync_direction = 'prestashop_to_yuju'
-                ORDER BY start_time DESC
-                LIMIT 1"
+                ORDER BY start_time DESC"
             );
             
             if ($last_sync && isset($last_sync['details'])) {

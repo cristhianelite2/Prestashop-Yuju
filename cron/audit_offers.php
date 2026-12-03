@@ -77,7 +77,7 @@ try {
     $runningId = (int) Db::getInstance()->getValue(
         'SELECT `id` FROM `' . _DB_PREFIX_ . 'yuju_audit_runs`
          WHERE `status` = \'running\' AND `trigger` = \'scheduled\'
-         ORDER BY `id` ASC LIMIT 1'
+         ORDER BY `id` ASC'
     );
 
     if ($runningId > 0) {
@@ -132,7 +132,7 @@ try {
         'SELECT id, file_path, completed_at, TIMESTAMPDIFF(SECOND, completed_at, NOW()) as age_seconds
          FROM `' . _DB_PREFIX_ . 'yuju_product_reports`
          WHERE report_type = \'' . pSQL($reportType) . '\' AND status = \'completed\'
-         ORDER BY id DESC LIMIT 1'
+         ORDER BY id DESC'
     );
 
     $reportId = (int) ($reportRow['id'] ?? 0);
