@@ -221,16 +221,8 @@
                                             <div class="col-md-5 yuju-config-actions">
                                                 {if $config.is_active}
                                                     <span class="label label-success"><i class="icon-check"></i> Activa</span>
-                                                    <a class="btn btn-xs btn-warning yuju-config-action"
-                                                       href="{$yuju_webhook_toggle_config_base|escape:'html':'UTF-8'}&subscription_id={$config.id|escape:'url'}&enable=0">
-                                                        <i class="icon-pause"></i> Deshabilitar
-                                                    </a>
                                                 {else}
                                                     <span class="label label-default"><i class="icon-power-off"></i> Inactiva</span>
-                                                    <a class="btn btn-xs btn-success yuju-config-action"
-                                                       href="{$yuju_webhook_toggle_config_base|escape:'html':'UTF-8'}&subscription_id={$config.id|escape:'url'}&enable=1">
-                                                        <i class="icon-play"></i> Habilitar
-                                                    </a>
                                                 {/if}
                                                 {if isset($yuju_webhook_delete_config_base) && $config.id}
                                                     <a class="btn btn-xs btn-danger yuju-config-action"

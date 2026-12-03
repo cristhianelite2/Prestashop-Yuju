@@ -1207,30 +1207,12 @@ class YujuWebhookManager
      */
     public function toggleWebhookConfiguration($subscription_id, $enabled)
     {
-        $sub = $this->findWebhookSubscriptionById($subscription_id);
-        if (!$sub) {
-            return ['success' => false, 'message' => 'No se encontró la configuración indicada'];
-        }
-
-        $payload = [
-            'url' => (string) ($sub['url'] ?? $this->getWebhookUrl()),
-            'topics' => $this->normalizeSubscriptionTopics($sub),
-            'is_active' => (bool) $enabled,
-        ];
-        $response = $this->api_client->updateWebhookSubscription((int) $subscription_id, $payload);
-        $ok = is_array($response) && !empty($response['success']);
-        if (!$ok) {
-            $msg = $this->extractResponseMessage($response);
-            if ($msg === '') {
-                $msg = 'No se pudo actualizar el estado de la configuración';
-            }
-
-            return ['success' => false, 'message' => $msg];
-        }
-
+        // La API de Yuju (PUT webhook-sub/{id}) solo acepta url, topics y headers:
+        // no existe un campo para activar/desactivar la suscripción completa.
         return [
-            'success' => true,
-            'message' => $enabled ? 'Configuración habilitada' : 'Configuración deshabilitada',
+            'success' => false,
+            'message' => 'Yuju no permite habilitar o deshabilitar una configuración completa. '
+                . 'Deshabilita sus topics individualmente o elimina la configuración.',
         ];
     }
 
