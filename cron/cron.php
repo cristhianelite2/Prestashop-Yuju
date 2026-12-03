@@ -59,6 +59,9 @@ if (!$cron_lock_fp || !@flock($cron_lock_fp, LOCK_EX | LOCK_NB)) {
     if (php_sapi_name() !== 'cli') {
         header('Content-Type: text/html; charset=utf-8');
         echo '<div style="font-family:sans-serif;padding:15px;margin:20px;background:#fff3cd;color:#856404;border:1px solid #ffeeba;border-radius:4px;">' . htmlspecialchars($msg) . '</div>';
+        // Mostrar el avance de la ejecución en curso.
+        require_once $root_path . '/classes/YujuCronBackground.php';
+        echo YujuCronBackground::readReport($cron_lock_dir . 'cron_last_output.php');
     } else {
         echo "[BLOQUEADO] " . $msg . "\n";
     }
@@ -79,7 +82,13 @@ register_shutdown_function(function() use ($cron_lock_fp) {
 $is_web = (php_sapi_name() !== 'cli');
 
 if ($is_web) {
-    header('Content-Type: text/html; charset=utf-8');
+    // Responder ya y continuar en segundo plano: evita el 524 de Cloudflare.
+    require_once $root_path . '/classes/YujuCronBackground.php';
+    YujuCronBackground::detach($cron_lock_dir . 'cron_last_output.php');
+
+    if (!headers_sent()) {
+        header('Content-Type: text/html; charset=utf-8');
+    }
     ?>
     <!DOCTYPE html>
     <html lang="es">

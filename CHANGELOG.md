@@ -1,5 +1,8 @@
 # Changelog
 
+## 2026-12-03 — Cron web sin timeout (error 524)
+- `cron.php` por URL responde de inmediato y continúa en segundo plano (`YujuCronBackground`). Cada visita muestra el informe de la ejecución anterior (`cache/cron_last_output.php`); mientras hay una en curso, muestra su avance.
+
 ## 2026-12-03 — Órdenes a partir de una fecha
 - Configuración → Sincronización: «Órdenes a partir de una fecha» (activado por defecto; fecha inicial = 7 días antes de la instalación del módulo).
 - Las órdenes de Yuju anteriores a esa fecha no se crean en PrestaShop (resultado `skipped_before_cutoff`). Las ya creadas se siguen actualizando. Sin fecha de creación legible, la orden se procesa.
