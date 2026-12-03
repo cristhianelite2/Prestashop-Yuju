@@ -808,6 +808,48 @@
                             </p>
                         </div>
                     </div>
+
+                    <div class="form-group">
+                        <label class="control-label col-lg-3">
+                            <strong>Monitoreo de cambios externos</strong>
+                        </label>
+                        <div class="col-lg-9">
+                            <span class="switch prestashop-switch fixed-width-lg">
+                                <input type="radio" name="YUJU_EXT_MONITOR_ENABLED" id="ext_monitor_on" value="1" {if $config.YUJU_EXT_MONITOR_ENABLED == '1' || $config.YUJU_EXT_MONITOR_ENABLED === 1}checked="checked"{/if}>
+                                <label for="ext_monitor_on">Sí</label>
+                                <input type="radio" name="YUJU_EXT_MONITOR_ENABLED" id="ext_monitor_off" value="0" {if $config.YUJU_EXT_MONITOR_ENABLED != '1' && $config.YUJU_EXT_MONITOR_ENABLED !== 1}checked="checked"{/if}>
+                                <label for="ext_monitor_off">No</label>
+                                <a class="slide-button btn"></a>
+                            </span>
+                            <p class="help-block">
+                                <i class="icon-eye"></i>
+                                Cuando se actualiza por Excel o un importador, PrestaShop no dispara los webhooks/hooks.
+                                Con esta opción, cada intervalo se revisan <strong>solo los productos modificados desde la última revisión</strong>,
+                                se compara su stock y precio contra lo último enviado a Yuju y se envía únicamente lo diferente.
+                                El resultado aparece en <em>Logs → Estado de tareas masivas de ofertas Yuju</em> marcado como monitoreo externo.
+                                Respeta «Sincronizar Precios» y «Sincronizar Stock». Desactivado por defecto.
+                            </p>
+                        </div>
+                    </div>
+
+                    <div class="form-group" id="yuju-ext-monitor-interval-group">
+                        <label class="control-label col-lg-3">
+                            Revisar cambios cada
+                        </label>
+                        <div class="col-lg-9">
+                            <div class="input-group" style="max-width:260px;">
+                                <input type="number" name="YUJU_EXT_MONITOR_INTERVAL" value="{$config.YUJU_EXT_MONITOR_INTERVAL|default:60|escape:'html':'UTF-8'}" class="form-control" min="5" max="10080" step="1">
+                                <span class="input-group-addon">minutos</span>
+                            </div>
+                            <p class="help-block">
+                                Entre 5 y 10080 minutos (60 = cada hora: solo se comparan los productos modificados en la última hora).
+                                Lo ejecuta <code>cron.php</code>, por lo que la precisión real depende de la frecuencia de ese cron (recomendado cada 5 minutos).
+                                {if isset($config.YUJU_EXT_MONITOR_LAST_RUN_AT) && $config.YUJU_EXT_MONITOR_LAST_RUN_AT}
+                                    <br><i class="icon-clock-o"></i> Última revisión: <strong>{$config.YUJU_EXT_MONITOR_LAST_RUN_AT|escape:'html':'UTF-8'}</strong>
+                                {/if}
+                            </p>
+                        </div>
+                    </div>
                 </div>
             </div>
 

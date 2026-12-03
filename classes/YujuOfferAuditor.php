@@ -35,6 +35,14 @@ class YujuOfferAuditor
     /** @var int */
     protected $activeBulkRunId = 0;
 
+    /**
+     * Campos extra que se guardan en el histórico de cada tarea masiva creada
+     * por esta instancia (p. ej. 'source' => 'external_monitor').
+     *
+     * @var array
+     */
+    protected $bulkTaskExtra = [];
+
     /** Límite de llamadas de creación por operación para aislar ofertas rechazadas. */
     const BULK_SUBMIT_MAX_CALLS = 60;
 
@@ -2053,7 +2061,7 @@ class YujuOfferAuditor
             $skus = array_values(array_map(static function ($offer) {
                 return (string) ($offer['sku'] ?? '');
             }, $offers));
-            $historySaved = self::recordBulkOfferTask([
+            $historySaved = self::recordBulkOfferTask(array_merge([
                 'id_task' => $taskId,
                 'run_id' => (int) ($this->activeBulkRunId ?? 0),
                 'status' => $status,
@@ -2071,7 +2079,7 @@ class YujuOfferAuditor
                     'data' => $data,
                     'raw_response' => (string) ($response['raw_response'] ?? ''),
                 ],
-            ]);
+            ], $this->bulkTaskExtra));
             $out['tasks'][] = [
                 'id_task' => $taskId,
                 'offers' => $offers,

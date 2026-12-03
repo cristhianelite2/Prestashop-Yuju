@@ -139,6 +139,9 @@ class AdminYujuConfigurationController extends ModuleAdminController
             'YUJU_SYNC_ORDERS' => YujuConfig::get('YUJU_SYNC_ORDERS', 1),
             'YUJU_CLEAN_HTML' => YujuConfig::get('YUJU_CLEAN_HTML', 1),
             'YUJU_ENABLE_BULK_RESEND_PENDING' => YujuConfig::get('YUJU_ENABLE_BULK_RESEND_PENDING', 0),
+            'YUJU_EXT_MONITOR_ENABLED' => YujuConfig::get('YUJU_EXT_MONITOR_ENABLED', 0),
+            'YUJU_EXT_MONITOR_INTERVAL' => YujuConfig::get('YUJU_EXT_MONITOR_INTERVAL', 60),
+            'YUJU_EXT_MONITOR_LAST_RUN_AT' => YujuConfig::get('YUJU_EXT_MONITOR_LAST_RUN_AT', ''),
             'YUJU_LOGGING_ENABLED' => YujuConfig::get('YUJU_LOGGING_ENABLED', 1),
             'YUJU_FORCE_UPDATE' => YujuConfig::get('YUJU_FORCE_UPDATE', 0),
             'YUJU_AUDIT_ENABLED' => YujuConfig::get('YUJU_AUDIT_ENABLED', 0),
@@ -1751,6 +1754,8 @@ class AdminYujuConfigurationController extends ModuleAdminController
             'YUJU_SYNC_ORDERS' => (int) Tools::getValue('YUJU_SYNC_ORDERS'),
             'YUJU_CLEAN_HTML' => (int) Tools::getValue('YUJU_CLEAN_HTML'),
             'YUJU_ENABLE_BULK_RESEND_PENDING' => (int) Tools::getValue('YUJU_ENABLE_BULK_RESEND_PENDING'),
+            'YUJU_EXT_MONITOR_ENABLED' => (int) Tools::getValue('YUJU_EXT_MONITOR_ENABLED'),
+            'YUJU_EXT_MONITOR_INTERVAL' => (int) Tools::getValue('YUJU_EXT_MONITOR_INTERVAL', 60),
             'YUJU_LOGGING_ENABLED' => (int) Tools::getValue('YUJU_LOGGING_ENABLED'),
             'YUJU_AUDIT_ENABLED' => (int) Tools::getValue('YUJU_AUDIT_ENABLED'),
             'YUJU_AUDIT_UI_ENABLED' => (int) Tools::getValue('YUJU_AUDIT_UI_ENABLED'),
@@ -1821,6 +1826,11 @@ class AdminYujuConfigurationController extends ModuleAdminController
         
         if ($configs['YUJU_MAX_DAILY_SYNCS'] < 1 || $configs['YUJU_MAX_DAILY_SYNCS'] > 2) {
             $this->errors[] = $this->trans('El máximo de descargas diarias de ofertas debe ser 1 o 2 (límite API Yuju)', array(), 'Modules.Yuju.Admin');
+            return;
+        }
+
+        if ($configs['YUJU_EXT_MONITOR_INTERVAL'] < 5 || $configs['YUJU_EXT_MONITOR_INTERVAL'] > 10080) {
+            $this->errors[] = $this->trans('El intervalo del monitoreo de cambios externos debe estar entre 5 y 10080 minutos', array(), 'Modules.Yuju.Admin');
             return;
         }
 
@@ -1952,6 +1962,11 @@ class AdminYujuConfigurationController extends ModuleAdminController
             'audit_offers.php' => [
                 'label' => 'audit_offers.php',
                 'description' => 'Tarea interna de cron.php: audita ofertas según la programación configurada. No agregar otro cron para este archivo; --force queda para ejecución puntual.',
+                'required_mode' => 'interno',
+            ],
+            'external_monitor.php' => [
+                'label' => 'external_monitor.php',
+                'description' => 'Tarea interna de cron.php: monitoreo de cambios externos (Excel/importadores). Compara los productos modificados en la ventana configurada y envía solo las diferencias. No programar por separado; --force es para ejecución puntual.',
                 'required_mode' => 'interno',
             ],
             'gral_report.php' => [

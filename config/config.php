@@ -123,6 +123,11 @@ class YujuConfig
             // Segundos máx. de trabajo por petición AJAX (varios lotes internos)
             'YUJU_AUDIT_REQUEST_BUDGET' => 25,
 
+            // Monitoreo de cambios externos (Excel/importadores que no disparan webhooks)
+            'YUJU_EXT_MONITOR_ENABLED' => 0,
+            'YUJU_EXT_MONITOR_INTERVAL' => 60, // minutos
+            'YUJU_EXT_MONITOR_LAST_RUN_AT' => '',
+
             // Category Bulk: botón masivo «Enviar de nuevo» (≥1h sin webhook). Off por defecto.
             'YUJU_ENABLE_BULK_RESEND_PENDING' => 0,
 

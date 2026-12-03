@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-02 — Monitoreo de cambios externos (Excel/importadores)
+- Nueva opción en Configuración → Sincronización: «Monitoreo de cambios externos» y «Revisar cambios cada N minutos» (5–10080). `cron.php` ejecuta `cron/external_monitor.php` cuando corresponde.
+- `YujuExternalChangeMonitor`: toma solo los productos con `date_upd` dentro de la ventana desde la última revisión, compara stock y precio contra `last_sync_data` (último valor enviado a Yuju) y envía únicamente las diferencias en una tarea masiva de ofertas. Respeta «Sincronizar Precios/Stock» y la protección de cambios abruptos de precio (>50%).
+- Las tareas quedan en Logs → «Estado de tareas masivas de ofertas Yuju» con la etiqueta «Monitoreo externo» y el detalle de cambios (valor anterior → nuevo por SKU) en «Ver cambios detectados».
+- Limitación: un importador que cambie solo `stock_available` por SQL directo sin tocar `product.date_upd` no deja marca de tiempo y no se detecta.
+
 ## 2026-10-19 — Sanitización y complementación de nombres para Address y Customer en webhooks de órdenes (v1.0.10)
 - Diagnóstico de error en webhook 569 (`updated-order`): al procesar eventos `updated-order`, `updateOrderFromYuju()` creaba la orden invocando directamente `createOrderFromYujuLocked()` sin aplicar antes el mapeo configurable de campos (`YujuOrderFieldMapping::apply()`). Además, en `adaptYujuOrderData()` se requería que tanto `shipping.first_name` como `shipping.last_name` vinieran poblados simultáneamente para usar el nombre del destinatario, lo que causaba que ante nombres donde el marketplace (p. ej. TikTok Shop) envía solo el nombre en `first_name` (`F***ma L***n`) y `last_name` vacío, se adoptara el ID numérico de usuario del cliente (`7496174680280762769`), y en `getOrCreateAddress()` se preservaban los dígitos con regex que incluía `0-9`, fallando en la validación estricta de PrestaShop `Validate::isName()` con el error `La propiedad Address->firstname no es válida`.
 - Sanitización estricta de nombres compatible con PrestaShop: eliminación de dígitos `0-9`, asteriscos de enmascaramiento `*` y símbolos prohibidos (`!<>,;?=+()@#"°{}_$%:\/\\\\^`) en `YujuOrderFieldMapping::sanitizeName()`, conservando únicamente letras Unicode, acentos, espacios, guiones y apóstrofes válidos.

@@ -410,6 +410,37 @@ try {
     }
 
     // =============================================
+    // TAREA 2b: Monitoreo de cambios externos (Excel/importadores → Yuju)
+    // =============================================
+    try {
+        require_once dirname(__FILE__) . '/../classes/YujuExternalChangeMonitor.php';
+
+        if (YujuExternalChangeMonitor::isMonitorDue()) {
+            if ($is_web) {
+                echo '<div class="bg-white rounded-lg shadow-lg p-6 mb-6">';
+                echo '<h2 class="text-xl font-bold text-gray-800 mb-4">Monitoreo de cambios externos</h2>';
+            } else {
+                echo "[TAREA] Monitoreo de cambios externos\n";
+                echo "----------------------------------------\n";
+            }
+            require_once dirname(__FILE__) . '/external_monitor.php';
+            if ($is_web) {
+                echo '</div>';
+            } else {
+                echo "\n";
+            }
+        } elseif (!$is_web) {
+            echo "[OMITIDO] Monitoreo de cambios externos (deshabilitado o no corresponde por intervalo)\n\n";
+        }
+    } catch (Throwable $e) {
+        if ($is_web) {
+            echo '<p class="text-red-600">Error monitoreo externo: ' . htmlspecialchars($e->getMessage()) . '</p>';
+        } else {
+            echo "[ERROR] Monitoreo de cambios externos: " . $e->getMessage() . "\n\n";
+        }
+    }
+
+    // =============================================
     // TAREA 3: Reporte general de productos (products-gral-report)
     // =============================================
     try {

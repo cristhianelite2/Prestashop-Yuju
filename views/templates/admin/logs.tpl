@@ -52,7 +52,11 @@
                         {foreach from=$bulk_offer_tasks item=task}
                             <tr>
                                 <td>{$task.submitted_at|default:'—'|escape:'html':'UTF-8'}</td>
-                                <td><code>{$task.id_task|escape:'html':'UTF-8'}</code></td>
+                                <td><code>{$task.id_task|escape:'html':'UTF-8'}</code>
+                                    {if isset($task.source) && $task.source == 'external_monitor'}
+                                        <span class="label label-info" title="Generada por el monitoreo de cambios externos (Excel/importadores)"><i class="icon-eye"></i> Monitoreo externo</span>
+                                    {/if}
+                                </td>
                                 <td>{$task.status|default:'CREATED'|escape:'html':'UTF-8'}</td>
                                 <td class="text-right">{$task.sku_count|default:0|intval}</td>
                                 <td class="text-right">{$task.success_count|default:0|intval}</td>
@@ -61,6 +65,8 @@
                                 <td>
                                     {if isset($task.details) && $task.details|@count > 0}
                                         <button type="button" class="btn btn-xs btn-warning yuju-bulk-task-details" data-task-id="{$task.id_task|escape:'html':'UTF-8'}">Ver detalles ({$task.details|@count})</button>
+                                    {elseif isset($task.source) && $task.source == 'external_monitor'}
+                                        <button type="button" class="btn btn-xs btn-info yuju-bulk-task-details" data-task-id="{$task.id_task|escape:'html':'UTF-8'}"><i class="icon-eye"></i> Ver cambios detectados</button>
                                     {else}
                                         {$task.message|default:'—'|escape:'html':'UTF-8'}
                                         {if isset($task.last_check_error) && $task.last_check_error}<br><small class="text-danger">{$task.last_check_error|escape:'html':'UTF-8'}</small>{/if}
@@ -97,15 +103,24 @@
             var detailLabel = details.length
                 ? 'Ver detalles (' + details.length + ')'
                 : (errors > 0 ? 'Ver respuesta de Yuju (' + errors + ' errores)' : 'Ver respuesta de Yuju');
-            var detailCell = (details.length || errors > 0 || task.api_response)
+            var isMonitor = task.source === 'external_monitor';
+            var monitorChanges = (task.monitor && task.monitor.changes) ? Object.keys(task.monitor.changes).length : 0;
+            var detailCell = (details.length || errors > 0 || task.api_response || isMonitor)
                 ? '<button type="button" class="btn btn-xs ' + (errors > 0 ? 'btn-warning' : 'btn-default') + ' yuju-bulk-task-details" data-task-id="' + esc(task.id_task) + '">' + esc(detailLabel) + '</button>'
                 : esc(task.message || '—');
+            if (isMonitor && !details.length && errors === 0 && !task.api_response) {
+                detailCell = '<button type="button" class="btn btn-xs btn-info yuju-bulk-task-details" data-task-id="' + esc(task.id_task) + '"><i class="icon-eye"></i> Ver cambios detectados (' + monitorChanges + ')</button>';
+            } else if (isMonitor) {
+                detailCell += '<br><small class="text-info"><i class="icon-eye"></i> ' + monitorChanges + ' SKU con cambios detectados</small>';
+            }
             if (errors > 0 && !details.length) {
                 detailCell += '<br><small class="text-warning">Yuju reportó ' + errors + ' errores, pero no se identificaron detalles por SKU. Abra la respuesta de Yuju para ver qué información entregó la API.</small>';
             }
             if (task.last_check_error) detailCell += '<br><small class="text-danger">' + esc(task.last_check_error) + '</small>';
             html += '<tr><td>' + esc(task.submitted_at || '—') + '</td>'
-                + '<td><code>' + esc(task.id_task || '') + '</code></td>'
+                + '<td><code>' + esc(task.id_task || '') + '</code>'
+                + (isMonitor ? ' <span class="label label-info" title="Generada por el monitoreo de cambios externos (Excel/importadores)"><i class="icon-eye"></i> Monitoreo externo</span>' : '')
+                + '</td>'
                 + '<td>' + esc(task.status || 'CREATED') + '</td>'
                 + '<td class="text-right">' + esc(task.sku_count || 0) + '</td>'
                 + '<td class="text-right">' + esc(task.success_count || 0) + '</td>'
@@ -201,6 +216,8 @@
                 if (task) {
                     var diagnostic = {
                         id_task: task.id_task,
+                        origen: task.source === 'external_monitor' ? (task.source_label || 'Monitoreo de cambios externos') : 'Manual / auditoría',
+                        monitoreo_externo: task.monitor || null,
                         status: task.status,
                         total_rows: task.total_rows,
                         found_skus: task.found_skus,
@@ -215,6 +232,8 @@
                     };
                     output = (Array.isArray(task.details) && task.details.length)
                         ? 'Detalles por SKU y respuestas de la tarea:\n\n' + JSON.stringify(diagnostic, null, 2)
+                        : (task.source === 'external_monitor' && !(parseInt(task.errors_count, 10) > 0))
+                        ? 'Cambios detectados por el monitoreo de cambios externos (valor anterior → nuevo, por SKU) y respuestas de la tarea:\n\n' + JSON.stringify(diagnostic, null, 2)
                         : 'Yuju reporta ' + (parseInt(task.errors_count, 10) || 0) + ' error(es), pero no se reconocieron detalles por SKU. El diagnóstico incluye los valores enviados, la respuesta al crear la tarea y la última respuesta de estado de Yuju. Si la API no incluye la causa individual, no es posible deducirla sin otra respuesta de Yuju.\n\n' + JSON.stringify(diagnostic, null, 2);
                 }
                 $('#yuju-bulk-offer-task-details').text(output).show();
