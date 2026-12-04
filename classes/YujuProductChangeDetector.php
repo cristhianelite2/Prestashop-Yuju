@@ -1,4 +1,6 @@
 <?php
+require_once dirname(__FILE__) . '/YujuShopStock.php';
+
 /**
  * Clase para detectar cambios en productos de PrestaShop y determinar prioridad
  */
@@ -112,7 +114,7 @@ class YujuProductChangeDetector
         // Verificar cambios en campos de alta prioridad
         $high_priority_checks = [
             'price' => $product->price,
-            'quantity' => Product::getQuantity($product_id),
+            'quantity' => YujuShopStock::getQuantity($product_id),
         ];
         
         foreach ($high_priority_checks as $ps_field => $new_value) {
@@ -307,6 +309,8 @@ class YujuProductChangeDetector
                     // Campos multilang - usar idioma por defecto
                     $id_lang = Configuration::get('PS_LANG_DEFAULT');
                     $value = $product->{$base_field}[$id_lang];
+                } elseif ($base_field === 'quantity') {
+                    $value = YujuShopStock::getQuantity($product->id);
                 } else {
                     $value = $product->$base_field;
                 }

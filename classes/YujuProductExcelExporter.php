@@ -10,6 +10,8 @@ if (!defined('_PS_VERSION_')) {
     exit;
 }
 
+require_once dirname(__FILE__) . '/YujuShopStock.php';
+
 class YujuProductExcelExporter
 {
     private const TEMPLATE = '/../resources/template-update-products.xlsx';
@@ -136,7 +138,7 @@ class YujuProductExcelExporter
             false,
             true
         );
-        $stock = max(0, (int) StockAvailable::getQuantityAvailableByProduct((int) $product->id, $idAttr, (int) $idShop));
+        $stock = max(0, YujuShopStock::getQuantity($product->id, $idAttr));
 
         return [
             self::COL_SKU => (string) $sku,

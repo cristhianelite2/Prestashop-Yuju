@@ -142,6 +142,7 @@ class AdminYujuConfigurationController extends ModuleAdminController
             'YUJU_ORDERS_SINCE_DATE' => YujuOrderManager::getOrdersSinceDate(),
             'YUJU_CLEAN_HTML' => YujuConfig::get('YUJU_CLEAN_HTML', 1),
             'YUJU_ENABLE_BULK_RESEND_PENDING' => YujuConfig::get('YUJU_ENABLE_BULK_RESEND_PENDING', 0),
+            'YUJU_DB_TRIGGERS_ENABLED' => YujuConfig::get('YUJU_DB_TRIGGERS_ENABLED', 1),
             'YUJU_EXT_MONITOR_ENABLED' => YujuConfig::get('YUJU_EXT_MONITOR_ENABLED', 0),
             'YUJU_EXT_MONITOR_INTERVAL' => YujuConfig::get('YUJU_EXT_MONITOR_INTERVAL', 60),
             'YUJU_EXT_MONITOR_LAST_RUN_AT' => YujuConfig::get('YUJU_EXT_MONITOR_LAST_RUN_AT', ''),
@@ -1759,6 +1760,7 @@ class AdminYujuConfigurationController extends ModuleAdminController
             'YUJU_ORDERS_SINCE_DATE' => trim((string) Tools::getValue('YUJU_ORDERS_SINCE_DATE', '')),
             'YUJU_CLEAN_HTML' => (int) Tools::getValue('YUJU_CLEAN_HTML'),
             'YUJU_ENABLE_BULK_RESEND_PENDING' => (int) Tools::getValue('YUJU_ENABLE_BULK_RESEND_PENDING'),
+            'YUJU_DB_TRIGGERS_ENABLED' => (int) Tools::getValue('YUJU_DB_TRIGGERS_ENABLED', 1),
             'YUJU_EXT_MONITOR_ENABLED' => (int) Tools::getValue('YUJU_EXT_MONITOR_ENABLED'),
             'YUJU_EXT_MONITOR_INTERVAL' => (int) Tools::getValue('YUJU_EXT_MONITOR_INTERVAL', 60),
             'YUJU_LOGGING_ENABLED' => (int) Tools::getValue('YUJU_LOGGING_ENABLED'),
@@ -1911,6 +1913,12 @@ class AdminYujuConfigurationController extends ModuleAdminController
             }
 
             $this->confirmations[] = $this->trans('Configuración guardada correctamente', array(), 'Modules.Yuju.Admin');
+
+            require_once _PS_MODULE_DIR_ . 'yuju/classes/YujuDbTriggers.php';
+            $triggers = YujuDbTriggers::sync();
+            if (!$triggers['success']) {
+                $this->warnings[] = 'No se pudieron actualizar los triggers de la base de datos: ' . implode(' | ', $triggers['errors']);
+            }
 
             $logger = new YujuLogger();
             $logger->info('Configuración principal actualizada', [

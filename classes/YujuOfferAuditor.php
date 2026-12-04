@@ -16,6 +16,7 @@ require_once dirname(__FILE__) . '/YujuProductOfferReport.php';
 require_once dirname(__FILE__) . '/../config/config.php';
 
 require_once dirname(__FILE__) . '/YujuReportDownloader.php';
+require_once dirname(__FILE__) . '/YujuShopStock.php';
 
 class YujuOfferAuditor
 {
@@ -2278,7 +2279,7 @@ class YujuOfferAuditor
 
             $offer = ['sku' => $sku];
             if (!empty($run['audit_stock'])) {
-                $offer['stock'] = max(0, (int) StockAvailable::getQuantityAvailableByProduct($idProduct, $idProductAttribute, $idShop));
+                $offer['stock'] = max(0, YujuShopStock::getQuantity($idProduct, $idProductAttribute));
             }
             if (!empty($run['audit_price'])) {
                 // Resolver de nuevo la fuente del precio usando el mapeo activo hacia Yuju "price".
@@ -2666,7 +2667,7 @@ class YujuOfferAuditor
             }
         }
 
-        $psStock = max(0, (int) StockAvailable::getQuantityAvailableByProduct((int) $idProduct));
+        $psStock = max(0, YujuShopStock::getQuantity($idProduct));
         $product = new Product((int) $idProduct, false, $idLang);
         $psPrice = (float) $product->price;
 
@@ -3229,7 +3230,8 @@ class YujuOfferAuditor
         // Stock (producto sin combinación)
         $rows = Db::getInstance()->executeS(
             'SELECT id_product, SUM(quantity) AS qty FROM `' . _DB_PREFIX_ . 'stock_available`
-             WHERE id_product IN (' . $idList . ') AND id_product_attribute = 0
+             WHERE id_product IN (' . $idList . ') AND id_product_attribute = 0'
+             . YujuShopStock::sqlRestriction() . '
              GROUP BY id_product'
         );
         if (is_array($rows)) {

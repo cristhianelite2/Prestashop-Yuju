@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-04 — Triggers de base de datos para stock y precio; stock solo de la tienda conectada
+- `YujuDbTriggers` crea triggers MySQL en `stock_available`, `product_shop`, `product_attribute_shop` y `specific_price` que anotan los cambios en `yuju_db_changes` (también por SQL directo o importadores).
+- `cron.php` crea los triggers que falten y envía a Yuju solo las diferencias (`runTriggerChanges`). Interruptor: Configuración → Sincronización → «Triggers de stock y precio» (activado). Si el servidor no permite crear triggers, la instalación continúa y el cron muestra el motivo.
+- `YujuShopStock`: todo el stock se lee y se descuenta únicamente en la tienda conectada (sin sumar tiendas). Corregidos la auditoría (sumaba todas las tiendas), el hook de stock (podía enviar el de otra tienda), el detector de cambios, el Excel y el descuento por órdenes.
+
 ## 2026-12-04 — Error 403 al descargar reportes de Yuju
 - Causa: Yuju entrega la URL antes de terminar de escribir el archivo (unos segundos); mientras no existe, CloudFront/S3 responde 403.
 - `YujuReportDownloader` espera y reintenta la misma URL (hasta 60 s). Lo usan el sync de productos, el offer-report, el reporte general y la auditoría.

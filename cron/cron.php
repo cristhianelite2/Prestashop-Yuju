@@ -419,6 +419,32 @@ try {
     }
 
     // =============================================
+    // TAREA 2a: Cambios de stock/precio registrados por triggers de la base de datos
+    // =============================================
+    try {
+        require_once dirname(__FILE__) . '/../classes/YujuExternalChangeMonitor.php';
+
+        // Crea los triggers que falten (instalaciones existentes) o los quita si se desactivaron.
+        $triggers = YujuDbTriggers::sync();
+        $messages = [];
+        if (!$triggers['success']) {
+            $messages[] = 'No se pudieron preparar los triggers: ' . implode(' | ', $triggers['errors']);
+        }
+        if (YujuDbTriggers::isEnabled() && $triggers['success']) {
+            $messages[] = (new YujuExternalChangeMonitor())->runTriggerChanges()['message'];
+        }
+        foreach ($messages as $message) {
+            echo $is_web
+                ? '<p class="text-gray-700">' . htmlspecialchars($message) . '</p>'
+                : "[TRIGGERS] " . $message . "\n\n";
+        }
+    } catch (Throwable $e) {
+        echo $is_web
+            ? '<p class="text-red-600">Error triggers: ' . htmlspecialchars($e->getMessage()) . '</p>'
+            : "[ERROR] Triggers: " . $e->getMessage() . "\n\n";
+    }
+
+    // =============================================
     // TAREA 2b: Monitoreo de cambios externos (Excel/importadores → Yuju)
     // =============================================
     try {

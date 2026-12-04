@@ -26,6 +26,7 @@ require_once dirname(__FILE__) . '/YujuOrderOutbound.php';
 require_once dirname(__FILE__) . '/YujuOrderFieldMapping.php';
 require_once dirname(__FILE__) . '/YujuChannelResolver.php';
 require_once dirname(__FILE__) . '/../config/config.php';
+require_once dirname(__FILE__) . '/YujuShopStock.php';
 
 class YujuOrderManager
 {
@@ -3034,10 +3035,8 @@ class YujuOrderManager
             return $report;
         }
 
-        $id_shop = (int) $order->id_shop;
-        if ($id_shop <= 0) {
-            $id_shop = (int) $this->context->shop->id;
-        }
+        // El stock se descuenta siempre en la tienda conectada a Yuju.
+        $id_shop = YujuShopStock::getShopId();
 
         // Agrupar por producto+atributo (por si hay líneas duplicadas)
         $qtyByKey = [];
@@ -3069,20 +3068,12 @@ class YujuOrderManager
                 $qty = (int) $row['qty'];
 
                 try {
-                    $before = (int) StockAvailable::getQuantityAvailableByProduct(
-                        $id_product,
-                        $id_attr > 0 ? $id_attr : null,
-                        $id_shop
-                    );
+                    $before = YujuShopStock::getQuantity($id_product, $id_attr);
 
                     // Delta negativo = venta
                     StockAvailable::updateQuantity($id_product, $id_attr, -$qty, $id_shop);
 
-                    $after = (int) StockAvailable::getQuantityAvailableByProduct(
-                        $id_product,
-                        $id_attr > 0 ? $id_attr : null,
-                        $id_shop
-                    );
+                    $after = YujuShopStock::getQuantity($id_product, $id_attr);
 
                     $report['decreased'][] = [
                         'id_product' => $id_product,
@@ -3111,7 +3102,7 @@ class YujuOrderManager
             }
 
             foreach (array_keys($productsToPush) as $id_product) {
-                $pushResult = $this->pushProductStockToYuju((int) $id_product, $id_shop);
+                $pushResult = $this->pushProductStockToYuju((int) $id_product);
                 if (!empty($pushResult['skipped'])) {
                     $report['skipped'][] = $pushResult;
                 } elseif (!empty($pushResult['success'])) {
@@ -3131,10 +3122,9 @@ class YujuOrderManager
      * Empuja el stock actual de un producto PS a Yuju (PUT product stock).
      *
      * @param int $prestashop_product_id
-     * @param int $id_shop
      * @return array
      */
-    protected function pushProductStockToYuju($prestashop_product_id, $id_shop = null)
+    protected function pushProductStockToYuju($prestashop_product_id)
     {
         $prestashop_product_id = (int) $prestashop_product_id;
         $result = [
@@ -3164,14 +3154,7 @@ class YujuOrderManager
         }
 
         $result['yuju_product_id'] = $yuju_product_id;
-        $stock = max(0, (int) StockAvailable::getQuantityAvailableByProduct(
-            $prestashop_product_id,
-            null,
-            $id_shop ? (int) $id_shop : null
-        ));
-        if ($stock < 0) {
-            $stock = 0;
-        }
+        $stock = max(0, YujuShopStock::getQuantity($prestashop_product_id));
         $result['stock'] = $stock;
 
         try {

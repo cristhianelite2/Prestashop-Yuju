@@ -25,6 +25,7 @@ require_once dirname(__FILE__) . '/YujuLogger.php';
 require_once dirname(__FILE__) . '/YujuCategoryManager.php';
 require_once dirname(__FILE__) . '/YujuProductManager.php';
 require_once dirname(__FILE__) . '/../config/config.php';
+require_once dirname(__FILE__) . '/YujuShopStock.php';
 
 class YujuSyncManager
 {
@@ -220,7 +221,7 @@ class YujuSyncManager
                 if ($productId <= 0 || $yujuId === '') {
                     continue;
                 }
-                $stock = max(0, (int) StockAvailable::getQuantityAvailableByProduct($productId));
+                $stock = max(0, YujuShopStock::getQuantity($productId));
                 $response = $this->api_client->updateProduct($yujuId, ['stock' => $stock]);
                 if (!empty($response['success'])) {
                     ++$results['updated_count'];

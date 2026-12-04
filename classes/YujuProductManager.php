@@ -24,6 +24,7 @@ require_once dirname(__FILE__) . '/YujuApiClient.php';
 require_once dirname(__FILE__) . '/YujuLogger.php';
 require_once dirname(__FILE__) . '/YujuMonitor.php';
 require_once dirname(__FILE__) . '/YujuCategoryManager.php';
+require_once dirname(__FILE__) . '/YujuShopStock.php';
 
 class YujuProductManager
 {
@@ -220,6 +221,8 @@ class YujuProductManager
                     : '';
             } elseif (in_array($ps_field, ['name', 'description', 'description_short', 'meta_title', 'meta_description', 'meta_keywords', 'link_rewrite', 'available_now', 'available_later'])) {
                 $value = isset($product->{$ps_field}[$default_lang]) ? $product->{$ps_field}[$default_lang] : '';
+            } elseif ($ps_field === 'quantity') {
+                $value = max(0, YujuShopStock::getQuantity($product->id));
             } elseif ($ps_field === 'price_final') {
                 // Precio final con impuestos y descuentos aplicados
                 $value = Product::getPriceStatic($product->id, true, null, 2, null, false, true);
@@ -287,7 +290,7 @@ class YujuProductManager
         }
         
         // Stock es obligatorio - SIEMPRE tomar de PrestaShop
-        $stock = max(0, (int) StockAvailable::getQuantityAvailableByProduct($product->id));
+        $stock = max(0, YujuShopStock::getQuantity($product->id));
         $data['stock'] = $stock;
         
         // id_category es obligatorio - usar categoría mapeada del producto (default o cualquiera asignada)
@@ -1239,7 +1242,7 @@ class YujuProductManager
                 );
                 $now = date('Y-m-d H:i:s');
                 $variationPrice = (float) Product::getPriceStatic($idProduct, false, $idAttribute, 2, null, false, false);
-                $variationStock = max(0, (int) StockAvailable::getQuantityAvailableByProduct($idProduct, $idAttribute));
+                $variationStock = max(0, YujuShopStock::getQuantity($idProduct, $idAttribute));
                 $data = [
                     'prestashop_product_id' => $idProduct,
                     'prestashop_product_attribute_id' => $idAttribute,

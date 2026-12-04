@@ -615,7 +615,7 @@
                                     <option value="">No hay tiendas de PrestaShop disponibles</option>
                                 {/if}
                             </select>
-                            <p class="help-block">Seleccione la tienda de PrestaShop para conectar con Yuju</p>
+                            <p class="help-block">Seleccione la tienda de PrestaShop para conectar con Yuju. El stock que se envía y se descuenta es <strong>solo el de esta tienda</strong> (no se suman otras tiendas).</p>
                         </div>
                     </div>
                     
@@ -822,6 +822,26 @@
                                 <i class="icon-info-circle"></i>
                                 Endpoint <code>/products-offer-report</code>: Yuju permite generarlo <strong>cada 12 horas</strong> (máx. 2/día).
                                 El JSON se guarda en <code>cache/yuju_products.json</code>.
+                            </p>
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <label class="control-label col-lg-3">
+                            <strong>Triggers de stock y precio</strong>
+                        </label>
+                        <div class="col-lg-9">
+                            <span class="switch prestashop-switch fixed-width-lg">
+                                <input type="radio" name="YUJU_DB_TRIGGERS_ENABLED" id="db_triggers_on" value="1" {if $config.YUJU_DB_TRIGGERS_ENABLED != '0'}checked="checked"{/if}>
+                                <label for="db_triggers_on">Sí</label>
+                                <input type="radio" name="YUJU_DB_TRIGGERS_ENABLED" id="db_triggers_off" value="0" {if $config.YUJU_DB_TRIGGERS_ENABLED == '0'}checked="checked"{/if}>
+                                <label for="db_triggers_off">No</label>
+                                <a class="slide-button btn"></a>
+                            </span>
+                            <p class="help-block">
+                                <i class="icon-bolt"></i>
+                                La base de datos registra cada cambio de stock o precio (incluso por SQL directo o importadores)
+                                y <code>cron.php</code> envía a Yuju solo lo diferente.
                             </p>
                         </div>
                     </div>

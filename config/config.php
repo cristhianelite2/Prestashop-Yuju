@@ -128,6 +128,9 @@ class YujuConfig
             'YUJU_ORDERS_SINCE_DATE' => '',
             'YUJU_INSTALLED_AT' => '',
 
+            // Triggers de BD que registran cambios de stock y precio
+            'YUJU_DB_TRIGGERS_ENABLED' => 1,
+
             // Monitoreo de cambios externos (Excel/importadores que no disparan webhooks)
             'YUJU_EXT_MONITOR_ENABLED' => 0,
             'YUJU_EXT_MONITOR_INTERVAL' => 60, // minutos

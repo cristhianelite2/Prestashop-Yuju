@@ -11,10 +11,13 @@
  *      (POST products-offer), que aparece en Logs → "Estado de tareas masivas de
  *      ofertas Yuju" marcada con source = external_monitor.
  *
- * Limitación: la ventana se basa en product.date_upd / product_shop.date_upd. Un
- * importador que cambie solo stock_available por SQL directo sin tocar el producto
- * no deja marca de tiempo y no puede detectarse por este método.
+ * La revisión por ventana se basa en product.date_upd / product_shop.date_upd. Los
+ * cambios por SQL directo que no tocan esa fecha los capturan los triggers de BD
+ * (YujuDbTriggers) y se envían con runTriggerChanges().
  */
+require_once dirname(__FILE__) . '/YujuShopStock.php';
+require_once dirname(__FILE__) . '/YujuDbTriggers.php';
+
 class YujuExternalChangeMonitor extends YujuOfferAuditor
 {
     const SOURCE = 'external_monitor';
@@ -137,13 +140,7 @@ class YujuExternalChangeMonitor extends YujuOfferAuditor
         $summary['window_from'] = $since;
         $summary['window_to'] = $runStart;
 
-        $idShop = (int) YujuConfig::get('YUJU_PRESTASHOP_STORE_ID', 0);
-        if ($idShop <= 0) {
-            $idShop = (int) Context::getContext()->shop->id;
-        }
-        if ($idShop <= 0) {
-            $idShop = (int) Configuration::get('PS_SHOP_DEFAULT');
-        }
+        $idShop = YujuShopStock::getShopId();
         $idLang = (int) Configuration::get('PS_LANG_DEFAULT');
         $sendStock = (string) YujuConfig::get('YUJU_SYNC_STOCK', 1) !== '0';
         $sendPrice = (string) YujuConfig::get('YUJU_SYNC_PRICES', 1) !== '0';
@@ -178,36 +175,13 @@ class YujuExternalChangeMonitor extends YujuOfferAuditor
         $summary['skipped'] = count($skipped);
 
         // 2) Enviar solo las diferencias en tareas masivas marcadas como monitoreo externo.
-        $submittedAny = false;
-        foreach (array_chunk($offers, self::CHUNK_SIZE, true) as $chunk) {
-            $chunkChanges = array_intersect_key($changes, $chunk);
-            $this->bulkSubmitCalls = 0;
-            $this->bulkTaskExtra = [
-                'source' => self::SOURCE,
-                'source_label' => self::SOURCE_LABEL,
-                'monitor' => [
-                    'window_from' => $since,
-                    'window_to' => $runStart,
-                    'interval_minutes' => self::getIntervalMinutes(),
-                    'candidates' => $summary['candidates'],
-                    'changes' => $chunkChanges,
-                    'skipped' => $skipped,
-                ],
-            ];
-            $result = $this->submitBulkOffersResiliently(array_values($chunk));
-            $this->bulkTaskExtra = [];
-
-            foreach ($result['tasks'] as $task) {
-                $submittedAny = true;
-                $summary['task_ids'][] = (string) $task['id_task'];
-                $summary['submitted'] += count($task['offers']);
-                $this->storeSentSnapshot($task['offers'], $targets);
-            }
-            foreach ($result['failed'] as $failedItem) {
-                ++$summary['failed'];
-                $logger->warning('Monitoreo externo: SKU no enviado', $failedItem);
-            }
-        }
+        $submittedAny = $this->submitDifferences($offers, $changes, $targets, [
+            'window_from' => $since,
+            'window_to' => $runStart,
+            'interval_minutes' => self::getIntervalMinutes(),
+            'candidates' => $summary['candidates'],
+            'skipped' => $skipped,
+        ], $summary, $logger);
 
         // 3) Avanzar la ventana, salvo que todo el envío haya fallado (se reintenta).
         $totalFailure = $summary['changed'] > 0 && !$submittedAny;
@@ -231,6 +205,143 @@ class YujuExternalChangeMonitor extends YujuOfferAuditor
         $logger->info($summary['message'], ['skipped_detail' => array_slice($skipped, 0, 50)]);
 
         return $summary;
+    }
+
+    /**
+     * Envía a Yuju los cambios de stock/precio registrados por los triggers de BD.
+     * El stock solo cuenta si cambió en la tienda conectada.
+     *
+     * @return array<string,mixed>
+     */
+    public function runTriggerChanges()
+    {
+        $logger = new YujuLogger();
+        $summary = [
+            'success' => true,
+            'message' => '',
+            'candidates' => 0,
+            'compared' => 0,
+            'changed' => 0,
+            'submitted' => 0,
+            'failed' => 0,
+            'skipped' => 0,
+            'task_ids' => [],
+        ];
+
+        $lock = @fopen(dirname(__FILE__) . '/../cache/yuju_external_monitor.lock', 'c');
+        if (!$lock || !@flock($lock, LOCK_EX | LOCK_NB)) {
+            if (is_resource($lock)) {
+                fclose($lock);
+            }
+            $summary['message'] = 'Ya hay una revisión de cambios en ejecución.';
+
+            return $summary;
+        }
+
+        try {
+            $rows = YujuDbTriggers::getPending();
+            if (empty($rows)) {
+                $summary['message'] = 'Sin cambios de stock o precio registrados por la base de datos.';
+
+                return $summary;
+            }
+            $sendStock = (string) YujuConfig::get('YUJU_SYNC_STOCK', 1) !== '0';
+            $sendPrice = (string) YujuConfig::get('YUJU_SYNC_PRICES', 1) !== '0';
+            $idShop = YujuShopStock::getShopId();
+
+            $productIds = [];
+            foreach ($rows as $row) {
+                $stockHit = $sendStock && (int) $row['stock_changed'] === 1
+                    && YujuShopStock::isConnectedShopRow($row['id_shop'], $row['id_shop_group']);
+                // id_shop = 0 en precios específicos significa «todas las tiendas».
+                $priceHit = $sendPrice && (int) $row['price_changed'] === 1
+                    && in_array((int) $row['id_shop'], [0, $idShop], true);
+                if ($stockHit || $priceHit) {
+                    $productIds[(int) $row['id_product']] = (int) $row['id_product'];
+                }
+            }
+            $summary['candidates'] = count($productIds);
+
+            $offers = [];
+            $changes = [];
+            $targets = [];
+            $skipped = [];
+            $idLang = (int) Configuration::get('PS_LANG_DEFAULT');
+            foreach (array_chunk(array_values($productIds), 500) as $idsChunk) {
+                $this->collectChanges($idsChunk, $idShop, $idLang, $sendStock, $sendPrice, $offers, $changes, $targets, $skipped, $summary);
+            }
+            $summary['changed'] = count($offers);
+            $summary['skipped'] = count($skipped);
+
+            $submittedAny = $this->submitDifferences($offers, $changes, $targets, [
+                'trigger' => 'database',
+                'candidates' => $summary['candidates'],
+                'skipped' => $skipped,
+            ], $summary, $logger);
+
+            // Si no se pudo enviar nada, los cambios quedan pendientes para reintentar.
+            if ($summary['changed'] > 0 && !$submittedAny) {
+                $summary['success'] = false;
+            } else {
+                YujuDbTriggers::acknowledge($rows);
+            }
+
+            $summary['message'] = sprintf(
+                'Cambios en base de datos: %d producto(s), %d SKU con diferencias, %d enviados, %d con error, %d omitidos%s.',
+                $summary['candidates'],
+                $summary['changed'],
+                $summary['submitted'],
+                $summary['failed'],
+                $summary['skipped'],
+                !empty($summary['task_ids']) ? '. Tareas Yuju: ' . implode(', ', $summary['task_ids']) : ''
+            );
+            $logger->info($summary['message'], ['skipped_detail' => array_slice($skipped, 0, 50)]);
+
+            return $summary;
+        } catch (Throwable $e) {
+            $logger->error('Cambios en base de datos: ' . $e->getMessage());
+            $summary['success'] = false;
+            $summary['message'] = 'Error: ' . $e->getMessage();
+
+            return $summary;
+        } finally {
+            @flock($lock, LOCK_UN);
+            @fclose($lock);
+        }
+    }
+
+    /**
+     * @param array<string,mixed> $monitorInfo
+     * @param array<string,mixed> $summary
+     *
+     * @return bool true si Yuju aceptó al menos una tarea
+     */
+    protected function submitDifferences(array $offers, array $changes, array $targets, array $monitorInfo, array &$summary, YujuLogger $logger)
+    {
+        $submittedAny = false;
+        foreach (array_chunk($offers, self::CHUNK_SIZE, true) as $chunk) {
+            $this->bulkSubmitCalls = 0;
+            $this->bulkTaskExtra = [
+                'source' => self::SOURCE,
+                'source_label' => self::SOURCE_LABEL,
+                'monitor' => $monitorInfo + ['changes' => array_intersect_key($changes, $chunk)],
+            ];
+            $result = $this->submitBulkOffersResiliently(array_values($chunk));
+            $this->bulkTaskExtra = [];
+
+            foreach ($result['tasks'] as $task) {
+                $submittedAny = true;
+                $summary['task_ids'][] = (string) $task['id_task'];
+                $summary['submitted'] += count($task['offers']);
+                $this->storeSentSnapshot($task['offers'], $targets);
+            }
+            foreach ($result['failed'] as $failedItem) {
+                ++$summary['failed'];
+                $logger->warning('Monitoreo externo: SKU no enviado', $failedItem);
+            }
+        }
+
+        return $submittedAny;
     }
 
     /**
@@ -314,7 +425,7 @@ class YujuExternalChangeMonitor extends YujuOfferAuditor
             $diff = ['id_product' => $idProduct, 'id_product_attribute' => $idAttr];
 
             if ($sendStock) {
-                $stock = max(0, (int) StockAvailable::getQuantityAvailableByProduct($idProduct, $idAttr, $idShop));
+                $stock = max(0, YujuShopStock::getQuantity($idProduct, $idAttr));
                 $oldStock = isset($old['stock']) && is_numeric($old['stock']) ? (int) $old['stock'] : null;
                 if ($oldStock === null || $oldStock !== $stock) {
                     $offer['stock'] = $stock;

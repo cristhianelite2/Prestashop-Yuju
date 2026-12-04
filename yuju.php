@@ -24,6 +24,8 @@ if (!defined('_PS_VERSION_')) {
 require_once dirname(__FILE__) . '/config/config.php';
 // Puente de telemetría nativo hacia el monitor Yuju.
 require_once dirname(__FILE__) . '/classes/YujuMonitor.php';
+require_once dirname(__FILE__) . '/classes/YujuShopStock.php';
+require_once dirname(__FILE__) . '/classes/YujuDbTriggers.php';
 
 class Yuju extends Module
 {
@@ -118,6 +120,12 @@ class Yuju extends Module
                 }
             }
 
+            // Opcional: algunos hostings no permiten crear triggers.
+            $triggers = YujuDbTriggers::sync();
+            if (!$triggers['success']) {
+                $this->logOptionalInstallFailure('crear triggers de stock y precio', implode(' | ', $triggers['errors']));
+            }
+
             return true;
         } catch (Throwable $e) {
             $this->logInstallFailure(
@@ -195,6 +203,13 @@ class Yuju extends Module
      */
     public function uninstall()
     {
+        // Primero los triggers: sin su tabla fallarían las escrituras de PrestaShop.
+        if (!YujuDbTriggers::dropTable()) {
+            $this->_errors[] = 'No se pudieron eliminar los triggers de Yuju de la base de datos.';
+
+            return false;
+        }
+
         return $this->uninstallConfiguration()
         && $this->uninstallTabs()
         && $this->uninstallDb()
@@ -1532,11 +1547,8 @@ window.yujuOrderMetadata = ' . $metaJson . ';
             if (!$status || trim((string) ($status['yuju_product_id'] ?? '')) === '') {
                 return;
             }
-            // Cero es válido; usar la BD solo si el hook no incluyó quantity.
-            $stock = array_key_exists('quantity', $params)
-                ? (int) $params['quantity']
-                : (int) StockAvailable::getQuantityAvailableByProduct($productId, $attributeId);
-            $stock = max(0, $stock);
+            // $params['quantity'] puede ser de otra tienda: leer siempre la conectada.
+            $stock = max(0, YujuShopStock::getQuantity($productId, $attributeId));
             // La petición HTTP se ejecuta en cron/process_queue.php, no en checkout/guardado.
             $queue = new YujuSyncQueue();
             $queued = $queue->addToQueue($productId, 'update', 'high', [
@@ -1612,7 +1624,7 @@ window.yujuOrderMetadata = ' . $metaJson . ';
             }
 
             // No se usa el stock padre: consulta explícita de la variación.
-            $payload['stock'] = max(0, (int) StockAvailable::getQuantityAvailableByProduct($productId, $attributeId));
+            $payload['stock'] = max(0, YujuShopStock::getQuantity($productId, $attributeId));
             (new YujuSyncQueue())->addToQueue($productId, 'update', 'high', array_merge($payload, [
                 'origin' => 'auto_variation',
                 'direct_update' => 1,

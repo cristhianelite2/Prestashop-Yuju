@@ -21,6 +21,7 @@ require_once dirname(__FILE__) . '/../classes/YujuApiClient.php';
 require_once dirname(__FILE__) . '/../classes/YujuLogger.php';
 require_once dirname(__FILE__) . '/../classes/YujuReportDownloader.php';
 require_once dirname(__FILE__) . '/../config/config.php';
+require_once dirname(__FILE__) . '/../classes/YujuShopStock.php';
 
 $logger = new YujuLogger();
 $sync_start = microtime(true);
@@ -695,7 +696,7 @@ try {
         $ps_product = new Product((int)$id_product, false, Configuration::get('PS_LANG_DEFAULT'));
         
         // Comparar stock y precio
-        $ps_quantity = (int) StockAvailable::getQuantityAvailableByProduct($id_product);
+        $ps_quantity = YujuShopStock::getQuantity($id_product);
         $ps_price = (float) $ps_product->price;
         
         $yuju_quantity = (int) ($yuju_product['stock'] ?? 0);
