@@ -118,6 +118,12 @@ class AdminYujuAuditController extends ModuleAdminController
 
         try {
             if (class_exists('YujuProductOfferReport')) {
+                try {
+                    $offerRescuer = new YujuProductOfferReport();
+                    $offerRescuer->rescuePendingCloudFrontDownloads('manual', 15);
+                } catch (Exception $e) {
+                    // No interrumpir la carga del panel si CloudFront no responde
+                }
                 $completedReports = YujuProductOfferReport::getUnifiedHistory(40);
                 if (!is_array($completedReports)) {
                     $completedReports = [];

@@ -16,6 +16,7 @@ require_once dirname(__FILE__) . '/YujuLogger.php';
 require_once dirname(__FILE__) . '/YujuOAuth.php';
 require_once dirname(__FILE__) . '/../config/config.php';
 
+require_once dirname(__FILE__) . '/YujuProductGralReport.php';
 require_once dirname(__FILE__) . '/YujuReportDownloader.php';
 
 class YujuProductOfferReport
@@ -53,7 +54,18 @@ class YujuProductOfferReport
      */
     public static function tableExists()
     {
-        return class_exists('YujuProductGralReport') && YujuProductGralReport::tableExists();
+        if (class_exists('YujuProductGralReport')) {
+            return YujuProductGralReport::tableExists();
+        }
+
+        try {
+            $table = _DB_PREFIX_ . 'yuju_product_reports';
+            $rows = Db::getInstance()->executeS('SHOW TABLES LIKE \'' . pSQL($table) . '\'');
+
+            return is_array($rows) && !empty($rows);
+        } catch (Exception $e) {
+            return false;
+        }
     }
 
     /**
@@ -785,29 +797,30 @@ class YujuProductOfferReport
     }
 
     /**
-     * Intenta descargar una URL firmada reciente de CloudFront (<12h) que quedó pendiente o falló con 403
+     * Intenta descargar una URL firmada reciente de CloudFront (<24h) que quedó pendiente o falló con 403
      * (tanto en yuju_product_reports como en yuju_sync_logs) sin llamar a la API de Yuju.
      *
      * @param string $trigger
+     * @param int $timeout
      *
      * @return array
      */
-    protected function tryRescuePendingCloudFrontDownload($trigger = 'manual')
+    public function rescuePendingCloudFrontDownloads($trigger = 'manual', $timeout = 60)
     {
         if (!self::tableExists()) {
             return ['success' => false];
         }
 
-        $cutoff = date('Y-m-d H:i:s', time() - self::INTERVAL_SECONDS);
+        $timeout = max(5, (int) $timeout);
 
-        // 1) Reporte offer pendiente/fallido en yuju_product_reports con URL de CloudFront
+        // 1) Reporte offer pendiente/fallido en yuju_product_reports con URL de CloudFront (<24h)
         try {
             $pending = Db::getInstance()->getRow(
                 'SELECT * FROM `' . _DB_PREFIX_ . 'yuju_product_reports`
                  WHERE report_type = \'' . pSQL(self::REPORT_TYPE) . '\'
                    AND status IN (\'processing\', \'failed\')
                    AND download_url LIKE \'http%\'
-                   AND requested_at >= \'' . pSQL($cutoff) . '\'
+                   AND requested_at >= DATE_SUB(NOW(), INTERVAL 24 HOUR)
                  ORDER BY id DESC'
             );
         } catch (Exception $e) {
@@ -815,7 +828,7 @@ class YujuProductOfferReport
         }
 
         if (is_array($pending) && !empty($pending['id']) && !empty($pending['download_url'])) {
-            $dl = $this->downloadOnceFromUrl((string) $pending['download_url'], 60);
+            $dl = $this->downloadOnceFromUrl((string) $pending['download_url'], $timeout);
             if ((int) ($dl['http_code'] ?? 0) === 200 && !empty($dl['content'])) {
                 $decoded = json_decode($dl['content'], true);
                 if (is_array($decoded)) {
@@ -842,7 +855,7 @@ class YujuProductOfferReport
             $syncRows = Db::getInstance()->executeS(
                 'SELECT id, details, start_time FROM `' . _DB_PREFIX_ . 'yuju_sync_logs`
                  WHERE details LIKE \'%download_url%\'
-                   AND start_time >= \'' . pSQL($cutoff) . '\'
+                   AND start_time >= DATE_SUB(NOW(), INTERVAL 24 HOUR)
                  ORDER BY id DESC
                  LIMIT 5'
             );
@@ -872,7 +885,7 @@ class YujuProductOfferReport
                     continue;
                 }
 
-                $dl = $this->downloadOnceFromUrl($url, 60);
+                $dl = $this->downloadOnceFromUrl($url, $timeout);
                 if ((int) ($dl['http_code'] ?? 0) === 200 && !empty($dl['content'])) {
                     $decoded = json_decode($dl['content'], true);
                     if (is_array($decoded)) {
@@ -886,6 +899,18 @@ class YujuProductOfferReport
         }
 
         return ['success' => false];
+    }
+
+    /**
+     * Alias interno mantenido por compatibilidad.
+     *
+     * @param string $trigger
+     *
+     * @return array
+     */
+    protected function tryRescuePendingCloudFrontDownload($trigger = 'manual')
+    {
+        return $this->rescuePendingCloudFrontDownloads($trigger, 60);
     }
 
     /**
