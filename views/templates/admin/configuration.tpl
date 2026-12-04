@@ -615,7 +615,7 @@
                                     <option value="">No hay tiendas de PrestaShop disponibles</option>
                                 {/if}
                             </select>
-                            <p class="help-block">Seleccione la tienda de PrestaShop para conectar con Yuju. El stock que se envía y se descuenta es <strong>solo el de esta tienda</strong> (no se suman otras tiendas).</p>
+                            <p class="help-block">Seleccione la tienda de PrestaShop para conectar con Yuju. El stock y el precio que se envían, y las órdenes que se crean, son <strong>solo de esta tienda</strong> (no se suman otras tiendas).</p>
                         </div>
                     </div>
                     

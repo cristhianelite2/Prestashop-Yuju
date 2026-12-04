@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-04 — Precio y órdenes solo de la tienda conectada
+- `YujuConnectedShop`: el precio enviado a Yuju (sync, auditoría, monitoreo, hooks, Excel) se calcula en la tienda conectada, no en la del contexto.
+- Cliente, carrito y orden de Yuju se crean en la tienda conectada.
+
 ## 2026-12-04 — Triggers de base de datos para stock y precio; stock solo de la tienda conectada
 - `YujuDbTriggers` crea triggers MySQL en `stock_available`, `product_shop`, `product_attribute_shop` y `specific_price` que anotan los cambios en `yuju_db_changes` (también por SQL directo o importadores).
 - `cron.php` crea los triggers que falten y envía a Yuju solo las diferencias (`runTriggerChanges`). Interruptor: Configuración → Sincronización → «Triggers de stock y precio» (activado). Si el servidor no permite crear triggers, la instalación continúa y el cron muestra el motivo.

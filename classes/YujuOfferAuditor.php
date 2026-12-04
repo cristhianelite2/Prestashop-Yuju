@@ -17,6 +17,7 @@ require_once dirname(__FILE__) . '/../config/config.php';
 
 require_once dirname(__FILE__) . '/YujuReportDownloader.php';
 require_once dirname(__FILE__) . '/YujuShopStock.php';
+require_once dirname(__FILE__) . '/YujuConnectedShop.php';
 
 class YujuOfferAuditor
 {
@@ -2171,7 +2172,7 @@ class YujuOfferAuditor
         // Los precios calculados (final/con IVA/sin IVA) no necesitan cargar el objeto Product.
         $product = null;
         if (!in_array($source, ['price_final', 'price_with_tax', 'price_without_tax'], true)) {
-            $product = new Product((int) $idProduct, false, $idLang ? (int) $idLang : null);
+            $product = YujuConnectedShop::loadProduct($idProduct, $idLang);
             if (!Validate::isLoadedObject($product)) {
                 return null;
             }
@@ -2182,13 +2183,13 @@ class YujuOfferAuditor
                 $value = (float) $product->price;
                 break;
             case 'price_final':
-                $value = (float) Product::getPriceStatic((int) $idProduct, true, $idProductAttribute ?: null, 2, null, false, true);
+                $value = (float) YujuConnectedShop::getPrice($idProduct, true, $idProductAttribute, true);
                 break;
             case 'price_with_tax':
-                $value = (float) Product::getPriceStatic((int) $idProduct, true, $idProductAttribute ?: null, 2, null, false, false);
+                $value = (float) YujuConnectedShop::getPrice($idProduct, true, $idProductAttribute, false);
                 break;
             case 'price_without_tax':
-                $value = (float) Product::getPriceStatic((int) $idProduct, false, $idProductAttribute ?: null, 2, null, false, false);
+                $value = (float) YujuConnectedShop::getPrice($idProduct, false, $idProductAttribute, false);
                 break;
             case 'wholesale_price':
                 $value = (float) $product->wholesale_price;
@@ -2668,7 +2669,7 @@ class YujuOfferAuditor
         }
 
         $psStock = max(0, YujuShopStock::getQuantity($idProduct));
-        $product = new Product((int) $idProduct, false, $idLang);
+        $product = YujuConnectedShop::loadProduct($idProduct, $idLang);
         $psPrice = (float) $product->price;
 
         $detail['ps_stock'] = $psStock;
@@ -3219,7 +3220,8 @@ class YujuOfferAuditor
 
         // Precios faltantes
         $rows = Db::getInstance()->executeS(
-            'SELECT id_product, price FROM `' . _DB_PREFIX_ . 'product` WHERE id_product IN (' . $idList . ')'
+            'SELECT id_product, price FROM `' . _DB_PREFIX_ . 'product_shop` WHERE id_product IN (' . $idList . ')
+             AND id_shop = ' . (int) YujuShopStock::getShopId()
         );
         if (is_array($rows)) {
             foreach ($rows as $r) {

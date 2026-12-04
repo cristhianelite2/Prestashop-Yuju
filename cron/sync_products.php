@@ -22,6 +22,7 @@ require_once dirname(__FILE__) . '/../classes/YujuLogger.php';
 require_once dirname(__FILE__) . '/../classes/YujuReportDownloader.php';
 require_once dirname(__FILE__) . '/../config/config.php';
 require_once dirname(__FILE__) . '/../classes/YujuShopStock.php';
+require_once dirname(__FILE__) . '/../classes/YujuConnectedShop.php';
 
 $logger = new YujuLogger();
 $sync_start = microtime(true);
@@ -693,7 +694,7 @@ try {
             continue;
         }
         
-        $ps_product = new Product((int)$id_product, false, Configuration::get('PS_LANG_DEFAULT'));
+        $ps_product = YujuConnectedShop::loadProduct($id_product, Configuration::get('PS_LANG_DEFAULT'));
         
         // Comparar stock y precio
         $ps_quantity = YujuShopStock::getQuantity($id_product);

@@ -27,6 +27,7 @@ require_once dirname(__FILE__) . '/YujuOrderFieldMapping.php';
 require_once dirname(__FILE__) . '/YujuChannelResolver.php';
 require_once dirname(__FILE__) . '/../config/config.php';
 require_once dirname(__FILE__) . '/YujuShopStock.php';
+require_once dirname(__FILE__) . '/YujuConnectedShop.php';
 
 class YujuOrderManager
 {
@@ -865,7 +866,20 @@ class YujuOrderManager
     }
 
     /**
-     * Cuerpo de creación con lock ya adquirido.
+     * Creación con lock ya adquirido. Cliente, carrito y orden se crean en la
+     * tienda conectada, aunque el webhook entre por otra.
+     *
+     * @return array
+     */
+    protected function createOrderFromYujuLocked(array $adapted_data, array $order_data, $force, array $details)
+    {
+        return YujuConnectedShop::run(function () use ($adapted_data, $order_data, $force, $details) {
+            return $this->createOrderInCurrentShop($adapted_data, $order_data, $force, $details);
+        }, $this->context);
+    }
+
+    /**
+     * Cuerpo de creación.
      *
      * @param array $adapted_data
      * @param array $order_data
@@ -873,7 +887,7 @@ class YujuOrderManager
      * @param array $details
      * @return array
      */
-    protected function createOrderFromYujuLocked(array $adapted_data, array $order_data, $force, array $details)
+    protected function createOrderInCurrentShop(array $adapted_data, array $order_data, $force, array $details)
     {
         $yuju_order_id = (string) $adapted_data['id'];
         $id_channel = $adapted_data['id_channel'] ?? ($order_data['id_channel'] ?? $order_data['channel_id'] ?? null);
@@ -3346,7 +3360,7 @@ class YujuOrderManager
                     $order_detail->product_upc = isset($product['upc']) ? $product['upc'] : '';
                     $order_detail->product_weight = isset($product['weight']) ? (float)$product['weight'] : 0;
                     $order_detail->id_warehouse = 0; // Warehouse por defecto (0 = sin warehouse específico)
-                    $order_detail->id_shop = (int)$this->context->shop->id;
+                    $order_detail->id_shop = (int)$order->id_shop;
                     $order_detail->original_product_price = (float)$product['price'];
                     $order_detail->ecotax = 0;
                     $order_detail->reduction_percent = 0;

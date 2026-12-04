@@ -26,6 +26,7 @@ require_once dirname(__FILE__) . '/config/config.php';
 require_once dirname(__FILE__) . '/classes/YujuMonitor.php';
 require_once dirname(__FILE__) . '/classes/YujuShopStock.php';
 require_once dirname(__FILE__) . '/classes/YujuDbTriggers.php';
+require_once dirname(__FILE__) . '/classes/YujuConnectedShop.php';
 
 class Yuju extends Module
 {
@@ -1600,7 +1601,7 @@ window.yujuOrderMetadata = ' . $metaJson . ';
                 return;
             }
 
-            $price = (float) Product::getPriceStatic($productId, false, $attributeId, 2, null, false, false);
+            $price = (float) YujuConnectedShop::getPrice($productId, false, $attributeId, false);
             $payload = ['id_product_attribute' => $attributeId];
             $dropFields = [];
             $old = json_decode((string) ($status['last_sync_data'] ?? ''), true);

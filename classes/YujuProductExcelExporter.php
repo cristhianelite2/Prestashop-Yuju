@@ -11,6 +11,7 @@ if (!defined('_PS_VERSION_')) {
 }
 
 require_once dirname(__FILE__) . '/YujuShopStock.php';
+require_once dirname(__FILE__) . '/YujuConnectedShop.php';
 
 class YujuProductExcelExporter
 {
@@ -95,7 +96,7 @@ class YujuProductExcelExporter
                 : [];
 
             if (empty($combinations)) {
-                if ($built = $this->buildRow($product, $brand, null, $idShop)) {
+                if ($built = $this->buildRow($product, $brand, null)) {
                     $rows[] = $built;
                 }
                 continue;
@@ -107,7 +108,7 @@ class YujuProductExcelExporter
                 $byAttr[(int) $c['id_product_attribute']] = $c;
             }
             foreach ($byAttr as $idAttr => $c) {
-                if ($built = $this->buildRow($product, $brand, $c, $idShop)) {
+                if ($built = $this->buildRow($product, $brand, $c)) {
                     $rows[] = $built;
                 }
             }
@@ -116,7 +117,7 @@ class YujuProductExcelExporter
         return $rows;
     }
 
-    private function buildRow(Product $product, $brand, $combination, $idShop)
+    private function buildRow(Product $product, $brand, $combination)
     {
         $idAttr = $combination ? (int) $combination['id_product_attribute'] : 0;
 
@@ -129,15 +130,7 @@ class YujuProductExcelExporter
             return null;
         }
 
-        $price = (float) Product::getPriceStatic(
-            (int) $product->id,
-            true,
-            $idAttr ?: null,
-            2,
-            null,
-            false,
-            true
-        );
+        $price = (float) YujuConnectedShop::getPrice($product->id, true, $idAttr, true);
         $stock = max(0, YujuShopStock::getQuantity($product->id, $idAttr));
 
         return [

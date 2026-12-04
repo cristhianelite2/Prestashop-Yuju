@@ -26,6 +26,7 @@ require_once dirname(__FILE__) . '/YujuCategoryManager.php';
 require_once dirname(__FILE__) . '/YujuProductManager.php';
 require_once dirname(__FILE__) . '/../config/config.php';
 require_once dirname(__FILE__) . '/YujuShopStock.php';
+require_once dirname(__FILE__) . '/YujuConnectedShop.php';
 
 class YujuSyncManager
 {
@@ -251,7 +252,7 @@ class YujuSyncManager
             foreach ($this->getProductsForPriceSync($product_ids) as $row) {
                 $productId = (int) $row['id_product'];
                 $yujuId = trim((string) ($row['yuju_product_id'] ?? ''));
-                $product = new Product($productId);
+                $product = YujuConnectedShop::loadProduct($productId);
                 if ($productId <= 0 || $yujuId === '' || !Validate::isLoadedObject($product)) {
                     continue;
                 }

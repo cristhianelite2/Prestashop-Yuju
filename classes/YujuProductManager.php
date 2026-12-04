@@ -25,6 +25,7 @@ require_once dirname(__FILE__) . '/YujuLogger.php';
 require_once dirname(__FILE__) . '/YujuMonitor.php';
 require_once dirname(__FILE__) . '/YujuCategoryManager.php';
 require_once dirname(__FILE__) . '/YujuShopStock.php';
+require_once dirname(__FILE__) . '/YujuConnectedShop.php';
 
 class YujuProductManager
 {
@@ -198,6 +199,8 @@ class YujuProductManager
     {
         $default_lang = Configuration::get('PS_LANG_DEFAULT');
         $data = [];
+        // Precio y demás campos de la tienda conectada, no los del contexto actual.
+        $product = YujuConnectedShop::loadProduct($product->id);
 
         foreach ($this->field_mappings as $mapping) {
             $ps_field = $mapping['prestashop_field'];
@@ -225,13 +228,13 @@ class YujuProductManager
                 $value = max(0, YujuShopStock::getQuantity($product->id));
             } elseif ($ps_field === 'price_final') {
                 // Precio final con impuestos y descuentos aplicados
-                $value = Product::getPriceStatic($product->id, true, null, 2, null, false, true);
+                $value = YujuConnectedShop::getPrice($product->id, true, null, true);
             } elseif ($ps_field === 'price_with_tax') {
                 // Precio base con impuestos (sin descuentos)
-                $value = Product::getPriceStatic($product->id, true, null, 2, null, false, false);
+                $value = YujuConnectedShop::getPrice($product->id, true, null, false);
             } elseif ($ps_field === 'price_without_tax') {
                 // Precio sin impuestos
-                $value = Product::getPriceStatic($product->id, false, null, 2, null, false, false);
+                $value = YujuConnectedShop::getPrice($product->id, false, null, false);
             } else {
                 $value = isset($product->{$ps_field}) ? $product->{$ps_field} : '';
             }
@@ -1241,7 +1244,7 @@ class YujuProductManager
                      WHERE yuju_product_id = '" . pSQL($resource_id) . "'"
                 );
                 $now = date('Y-m-d H:i:s');
-                $variationPrice = (float) Product::getPriceStatic($idProduct, false, $idAttribute, 2, null, false, false);
+                $variationPrice = (float) YujuConnectedShop::getPrice($idProduct, false, $idAttribute, false);
                 $variationStock = max(0, YujuShopStock::getQuantity($idProduct, $idAttribute));
                 $data = [
                     'prestashop_product_id' => $idProduct,

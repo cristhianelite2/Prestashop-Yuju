@@ -1,5 +1,6 @@
 <?php
 require_once dirname(__FILE__) . '/YujuShopStock.php';
+require_once dirname(__FILE__) . '/YujuConnectedShop.php';
 
 /**
  * Clase para detectar cambios en productos de PrestaShop y determinar prioridad
@@ -113,7 +114,7 @@ class YujuProductChangeDetector
         
         // Verificar cambios en campos de alta prioridad
         $high_priority_checks = [
-            'price' => $product->price,
+            'price' => YujuConnectedShop::loadProduct($product_id)->price,
             'quantity' => YujuShopStock::getQuantity($product_id),
         ];
         
@@ -311,6 +312,8 @@ class YujuProductChangeDetector
                     $value = $product->{$base_field}[$id_lang];
                 } elseif ($base_field === 'quantity') {
                     $value = YujuShopStock::getQuantity($product->id);
+                } elseif ($base_field === 'price') {
+                    $value = YujuConnectedShop::loadProduct($product->id)->price;
                 } else {
                     $value = $product->$base_field;
                 }
