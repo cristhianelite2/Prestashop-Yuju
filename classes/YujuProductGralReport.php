@@ -727,6 +727,7 @@ class YujuProductGralReport
         try {
             $rows = Db::getInstance()->executeS(
                 'SELECT id, id_task, report_type, `trigger`, status, products_count, file_size,
+                        file_path, download_url, meta_json,
                         requested_at, completed_at, utc_day, error_message, created_at
                  FROM `' . _DB_PREFIX_ . 'yuju_product_reports`
                  WHERE report_type = \'' . pSQL(self::REPORT_TYPE) . '\'
@@ -737,7 +738,30 @@ class YujuProductGralReport
             return [];
         }
 
-        return is_array($rows) ? $rows : [];
+        if (!is_array($rows)) {
+            return [];
+        }
+
+        if (class_exists('YujuProductOfferReport')) {
+            return array_map(['YujuProductOfferReport', 'enrichReportRow'], $rows);
+        }
+
+        foreach ($rows as &$r) {
+            $url = trim((string) ($r['download_url'] ?? ''));
+            $name = '';
+            if ($url !== '' && preg_match('#^https?://#i', $url)) {
+                $path = (string) parse_url($url, PHP_URL_PATH);
+                $name = $path !== '' ? basename($path) : '';
+            } elseif (!empty($r['file_path'])) {
+                $name = basename((string) $r['file_path']);
+            }
+            $r['source_json_name'] = $name;
+            $r['json_label'] = $name;
+            $r['is_from_cache'] = 0;
+        }
+        unset($r);
+
+        return $rows;
     }
 
     /**

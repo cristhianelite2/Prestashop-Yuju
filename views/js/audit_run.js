@@ -737,6 +737,13 @@
         var applying = !!(resp.apply_fixes);
         var rType = resp.report_type || (wantsImages() ? 'gral' : 'offer');
         var typeLabel = rType === 'offer' ? 'OFERTA (stock/precio)' : 'GENERAL (con imágenes)';
+        var jsonLabel = resp.json_label || resp.source_json_name || '';
+        var jsonHtml = jsonLabel
+            ? (' · Archivo: <code>' + escapeHtml(jsonLabel) + '</code>')
+            : '';
+        var cacheWarnHtml = resp.is_from_cache
+            ? ' · <span class="label label-warning">CACHÉ LOCAL</span>'
+            : '';
         showTask({
             id_task: resp.id_task,
             report_id: reportId,
@@ -744,9 +751,11 @@
                 (applying ? 'comparando+corrigiendo' : 'solo comparación local')
         });
         setStatus(
-            'info',
+            resp.is_from_cache ? 'warning' : 'info',
             '<i class="icon-ok"></i> JSONL ' + typeLabel + ' listo. Run #' + runId +
             ' · ' + (resp.total || 0) + ' filas' +
+            jsonHtml +
+            cacheWarnHtml +
             (applying
                 ? ' · <strong>corrigiendo en Yuju</strong>'
                 : ' · <strong>sin llamar a la API</strong>')
@@ -777,7 +786,6 @@
             report_id: reportId
         }, fieldsPayload());
 
-        setStatus('warning', '<i class="icon-spinner icon-spin"></i> Esperando generación del reporte…');
         $.ajax({
             url: ajaxUrl,
             type: 'POST',
@@ -798,7 +806,9 @@
                     report_id: resp.report_id,
                     api_status: resp.api_status || 'PROCESSING'
                 });
-                pollTimer = setTimeout(pollGral, 4000);
+                var waitMsg = resp.message ? escapeHtml(resp.message) : 'Esperando generación del reporte…';
+                setStatus('warning', '<i class="icon-spinner icon-spin"></i> ' + waitMsg);
+                pollTimer = setTimeout(pollGral, 5000);
                 return;
             }
             if (resp.phase === 'compare' && resp.run_id) {
@@ -886,8 +896,9 @@
                 beginCompare(resp);
                 return;
             }
-            // Solo gral es asíncrono (waiting)
-            pollGral();
+            var waitInitMsg = resp.message ? escapeHtml(resp.message) : 'Esperando generación del reporte…';
+            setStatus('warning', '<i class="icon-spinner icon-spin"></i> ' + waitInitMsg);
+            pollTimer = setTimeout(pollGral, 3000);
         }).fail(function (xhr) {
             unlockUi();
             updateQuotaLabel();

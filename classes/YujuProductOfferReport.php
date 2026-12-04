@@ -157,6 +157,95 @@ class YujuProductOfferReport
     }
 
     /**
+     * Extrae el nombre legible del JSON origen de Yuju (o indica si provino de caché local).
+     *
+     * @param array $report
+     *
+     * @return array{json_name:string,json_label:string,is_from_cache:bool}
+     */
+    public static function extractSourceJsonInfo(array $report)
+    {
+        $downloadUrl = trim((string) ($report['download_url'] ?? ''));
+        $filePath = trim((string) ($report['file_path'] ?? ''));
+        $isFromCache = false;
+
+        if (!empty($report['meta_json'])) {
+            $meta = is_array($report['meta_json'])
+                ? $report['meta_json']
+                : json_decode((string) $report['meta_json'], true);
+            if (is_array($meta) && !empty($meta['from_cache'])) {
+                $isFromCache = true;
+            }
+        }
+
+        if ($downloadUrl !== '' && stripos($downloadUrl, 'local://') === 0) {
+            $isFromCache = true;
+            $localName = substr($downloadUrl, strlen('local://'));
+            $localName = $localName !== '' ? basename($localName) : self::CACHE_LATEST;
+
+            return [
+                'json_name' => $localName,
+                'json_label' => 'CACHÉ: ' . $localName,
+                'is_from_cache' => true,
+            ];
+        }
+
+        if ($downloadUrl !== '' && preg_match('#^https?://#i', $downloadUrl)) {
+            $urlPath = (string) parse_url($downloadUrl, PHP_URL_PATH);
+            $base = $urlPath !== '' ? basename($urlPath) : '';
+            if ($base !== '') {
+                return [
+                    'json_name' => $base,
+                    'json_label' => $isFromCache ? ('CACHÉ: ' . $base) : $base,
+                    'is_from_cache' => $isFromCache,
+                ];
+            }
+        }
+
+        if ($isFromCache) {
+            return [
+                'json_name' => self::CACHE_LATEST,
+                'json_label' => 'CACHÉ: ' . self::CACHE_LATEST,
+                'is_from_cache' => true,
+            ];
+        }
+
+        if ($filePath !== '') {
+            $base = basename($filePath);
+            if ($base !== '') {
+                return [
+                    'json_name' => $base,
+                    'json_label' => $base,
+                    'is_from_cache' => false,
+                ];
+            }
+        }
+
+        return [
+            'json_name' => '',
+            'json_label' => '',
+            'is_from_cache' => false,
+        ];
+    }
+
+    /**
+     * Enriquece una fila de yuju_product_reports con nombre del JSON origen.
+     *
+     * @param array $row
+     *
+     * @return array
+     */
+    public static function enrichReportRow(array $row)
+    {
+        $info = self::extractSourceJsonInfo($row);
+        $row['source_json_name'] = $info['json_name'];
+        $row['json_label'] = $info['json_label'];
+        $row['is_from_cache'] = $info['is_from_cache'] ? 1 : 0;
+
+        return $row;
+    }
+
+    /**
      * @param int $limit
      *
      * @return array
@@ -170,6 +259,7 @@ class YujuProductOfferReport
         try {
             $rows = Db::getInstance()->executeS(
                 'SELECT id, id_task, report_type, `trigger`, status, products_count, file_size,
+                        file_path, download_url, meta_json,
                         requested_at, completed_at, utc_day, error_message, created_at
                  FROM `' . _DB_PREFIX_ . 'yuju_product_reports`
                  WHERE report_type = \'' . pSQL(self::REPORT_TYPE) . '\'
@@ -180,7 +270,11 @@ class YujuProductOfferReport
             return [];
         }
 
-        return is_array($rows) ? $rows : [];
+        if (!is_array($rows)) {
+            return [];
+        }
+
+        return array_map([__CLASS__, 'enrichReportRow'], $rows);
     }
 
     /**
@@ -199,6 +293,7 @@ class YujuProductOfferReport
         try {
             $rows = Db::getInstance()->executeS(
                 'SELECT id, id_task, report_type, `trigger`, status, products_count, file_size,
+                        file_path, download_url, meta_json,
                         requested_at, completed_at, utc_day, error_message, created_at
                  FROM `' . _DB_PREFIX_ . 'yuju_product_reports`
                  ORDER BY id DESC
@@ -208,7 +303,11 @@ class YujuProductOfferReport
             return [];
         }
 
-        return is_array($rows) ? $rows : [];
+        if (!is_array($rows)) {
+            return [];
+        }
+
+        return array_map([__CLASS__, 'enrichReportRow'], $rows);
     }
 
     /**
@@ -261,6 +360,13 @@ class YujuProductOfferReport
     /**
      * GET products-offer-report → descarga → guarda fila completed en histórico.
      *
+     * Nunca clona un cache local viejo como si fuera un reporte completado nuevo:
+     * - Primero intenta rescatar cualquier URL firmada de CloudFront pendiente (<12h)
+     *   en yuju_product_reports o yuju_sync_logs sin consumir cuota de API.
+     * - Si CloudFront aún devuelve 403/404 sobre una URL nueva, guarda el reporte en
+     *   estado "processing" con la download_url real y devuelve phase=waiting para que
+     *   el polling reintente la MISMA URL hasta HTTP 200.
+     *
      * @param string $trigger
      * @param bool $force Ignora cupo local (la API puede seguir bloqueando)
      *
@@ -271,6 +377,14 @@ class YujuProductOfferReport
         $trigger = in_array($trigger, ['manual', 'scheduled', 'webhook'], true) ? $trigger : 'manual';
         $quota = self::getQuotaStatus();
         $progress = $this->emptyProgressSteps();
+
+        // 0) Si existe una URL firmada reciente de CloudFront (del propio auditor o de sync_products)
+        // que falló con 403 y ahora ya está lista, descargarla SIN consumir cupo de API.
+        $rescued = $this->tryRescuePendingCloudFrontDownload($trigger);
+        if (!empty($rescued['success'])) {
+            return $rescued;
+        }
+
         $canRetryFailed = self::lastOfferAttemptFailedWithoutCompleted();
 
         // Excepción configurable: reintento manual ignorando el cupo local.
@@ -278,23 +392,29 @@ class YujuProductOfferReport
             $force = true;
         }
 
-        if (!$force &&!$quota['allowed'] && !$canRetryFailed) {
+        if (!$force && !$quota['allowed'] && !$canRetryFailed) {
             $last = $this->getLatestCompletedOffer();
             if ($last) {
+                $srcInfo = self::extractSourceJsonInfo($last);
+
                 return [
                     'success' => true,
                     'reused' => true,
-                    'message' => $quota['message'] . ' Reutilizando reporte #' . (int) $last['id'] . '.',
+                    'message' => $quota['message'] . ' Reutilizando reporte #' . (int) $last['id']
+                        . ($srcInfo['json_label'] !== '' ? (' (' . $srcInfo['json_label'] . ')') : '') . '.',
                     'report_id' => (int) $last['id'],
                     'id_task' => $last['id_task'],
                     'status' => 'completed',
                     'phase' => 'compare',
                     'quota' => $quota,
-                    'report' => $last,
+                    'report' => self::enrichReportRow($last),
+                    'source_json_name' => $srcInfo['json_name'],
+                    'json_label' => $srcInfo['json_label'],
+                    'is_from_cache' => $srcInfo['is_from_cache'],
                     'progress' => [
                         'api_request' => ['ok' => true, 'label' => 'Cupo local cerrado', 'detail' => 'Reutilizando histórico'],
                         'got_url' => ['ok' => true, 'label' => 'URL firmada', 'detail' => 'No requerida (reuso)'],
-                        'json_download' => ['ok' => true, 'label' => 'JSON', 'detail' => 'Archivo local #' . (int) $last['id']],
+                        'json_download' => ['ok' => true, 'label' => 'JSON', 'detail' => $srcInfo['json_label'] ?: ('Archivo local #' . (int) $last['id'])],
                         'file_save' => ['ok' => true, 'label' => 'Archivo', 'detail' => basename((string) ($last['file_path'] ?? ''))],
                     ],
                 ];
@@ -360,43 +480,56 @@ class YujuProductOfferReport
 
         $fetched = $this->fetchOfferPayload($token, $progress);
         if (empty($fetched['success'])) {
-            // Fallback: cache local de sync_products si CloudFront falla
-            $fromCache = $this->tryLoadOffersFromLocalCache();
-            if (!empty($fromCache['success'])) {
-                $progress['json_download'] = [
-                    'ok' => true,
-                    'label' => 'Descarga JSON',
-                    'detail' => 'CloudFront falló; usando cache local yuju_products.json'
-                        . (isset($fromCache['cache_age_sec'])
-                            ? (' (edad ' . round($fromCache['cache_age_sec'] / 3600, 1) . 'h)')
-                            : ''),
+            $downloadUrl = trim((string) ($fetched['url'] ?? ''));
+            $httpCode = (int) ($fetched['http_code'] ?? 0);
+            $isCloudFrontNotReady = !empty($fetched['got_url'])
+                && $downloadUrl !== ''
+                && in_array($httpCode, [0, 403, 404], true);
+
+            // Si Yuju entregó URL firmada de CloudFront pero S3/CloudFront aún responde 403/404,
+            // dejar en "processing" con la URL real y esperar vía polling SIN clonar cache viejo.
+            if ($isCloudFrontNotReady) {
+                $srcName = basename((string) parse_url($downloadUrl, PHP_URL_PATH));
+                YujuConfig::set('YUJU_OFFER_REPORT_LAST_REQUEST_AT', $now, 'string');
+                $estimatedUnlock = date('Y-m-d H:i:s', time() + self::INTERVAL_SECONDS);
+                YujuConfig::set('YUJU_OFFER_REPORT_UNLOCK_AT', $estimatedUnlock, 'string');
+
+                $this->updateReport($reportId, [
+                    'status' => 'processing',
+                    'error_message' => 'Esperando publicación en CloudFront (HTTP ' . $httpCode . ')',
+                    'download_url' => $downloadUrl,
+                    'meta_json' => json_encode([
+                        'endpoint' => self::API_ENDPOINT,
+                        'progress' => $progress,
+                        'api_quota_consumed' => true,
+                        'http_code' => $httpCode,
+                        'waiting_cloudfront' => 1,
+                    ], JSON_UNESCAPED_UNICODE),
+                ]);
+
+                return [
+                    'success' => true,
+                    'phase' => 'waiting',
+                    'report_type' => self::REPORT_TYPE,
+                    'status' => 'WAITING_CLOUDFRONT',
+                    'report_id' => $reportId,
+                    'id_task' => $syntheticTask,
+                    'download_url' => $downloadUrl,
+                    'source_json_name' => $srcName,
+                    'message' => 'CloudFront aún está generando ' . ($srcName ?: 'el JSON')
+                        . ' (HTTP ' . $httpCode . '). Reintentando sobre la misma URL sin consumir cuota…',
+                    'quota' => self::getQuotaStatus(),
+                    'progress' => $progress,
+                    'got_url' => true,
+                    'json_downloaded' => false,
                 ];
-
-                // Cupo API ya se usó al pedir la URL aunque bajemos del cache
-                if (!empty($fetched['got_url']) || !empty($fetched['api_quota_consumed'])) {
-                    YujuConfig::set('YUJU_OFFER_REPORT_LAST_REQUEST_AT', $now, 'string');
-                    YujuConfig::set(
-                        'YUJU_OFFER_REPORT_UNLOCK_AT',
-                        date('Y-m-d H:i:s', time() + self::INTERVAL_SECONDS),
-                        'string'
-                    );
-                }
-
-                return $this->persistOfferRows(
-                    $reportId,
-                    $syntheticTask,
-                    $fromCache['offers'],
-                    $fromCache['url'] ?? '',
-                    true,
-                    $progress
-                );
             }
 
             $this->updateReport($reportId, [
                 'status' => !empty($fetched['blocked']) ? 'limit_reached' : 'failed',
                 'error_message' => $fetched['message'] ?? 'Error al descargar offer-report',
                 'completed_at' => date('Y-m-d H:i:s'),
-                'download_url' => $fetched['url'] ?? '',
+                'download_url' => $downloadUrl,
                 'meta_json' => json_encode([
                     'endpoint' => self::API_ENDPOINT,
                     'progress' => $progress,
@@ -453,6 +586,341 @@ class YujuProductOfferReport
             false,
             $progress
         );
+    }
+
+    /**
+     * Reintenta descargar la MISMA URL firmada de CloudFront para un reporte offer en estado processing/failed.
+     * No llama a la API de Yuju ni consume cuota de 12h.
+     *
+     * @param int $reportId
+     *
+     * @return array
+     */
+    public function pollAndDownload($reportId)
+    {
+        $reportId = (int) $reportId;
+        $report = $this->getReport($reportId);
+        if (!$report) {
+            return ['success' => false, 'finished' => true, 'message' => 'Reporte de ofertas #' . $reportId . ' no encontrado.'];
+        }
+
+        if ($report['status'] === 'completed') {
+            $enriched = self::enrichReportRow($report);
+
+            return [
+                'success' => true,
+                'finished' => true,
+                'status' => 'completed',
+                'report' => $enriched,
+                'source_json_name' => $enriched['source_json_name'],
+                'json_label' => $enriched['json_label'],
+                'is_from_cache' => !empty($enriched['is_from_cache']),
+            ];
+        }
+
+        $downloadUrl = trim((string) ($report['download_url'] ?? ''));
+        if ($downloadUrl === '' || !preg_match('#^https?://#i', $downloadUrl)) {
+            $this->updateReport($reportId, [
+                'status' => 'failed',
+                'error_message' => 'No hay URL de CloudFront guardada para reintentar la descarga.',
+                'completed_at' => date('Y-m-d H:i:s'),
+            ]);
+
+            return [
+                'success' => false,
+                'finished' => true,
+                'status' => 'failed',
+                'message' => 'No hay URL de CloudFront guardada para reintentar.',
+            ];
+        }
+
+        $srcName = basename((string) parse_url($downloadUrl, PHP_URL_PATH));
+        $dl = $this->downloadOnceFromUrl($downloadUrl, 90);
+        $httpCode = (int) ($dl['http_code'] ?? 0);
+
+        if ($httpCode === 200 && !empty($dl['content'])) {
+            $decoded = json_decode($dl['content'], true);
+            if (!is_array($decoded)) {
+                $this->updateReport($reportId, [
+                    'status' => 'failed',
+                    'error_message' => 'CloudFront devolvió HTTP 200 pero el contenido no es un JSON válido.',
+                    'completed_at' => date('Y-m-d H:i:s'),
+                ]);
+
+                return [
+                    'success' => false,
+                    'finished' => true,
+                    'status' => 'failed',
+                    'message' => 'JSON de ofertas inválido desde CloudFront.',
+                ];
+            }
+
+            $progress = $this->emptyProgressSteps();
+            $progress['api_request'] = ['ok' => true, 'label' => 'Petición a products-offer-report', 'detail' => 'HTTP 200 · URL recibida'];
+            $progress['got_url'] = ['ok' => true, 'label' => 'URL firmada (CloudFront)', 'detail' => $srcName ?: $downloadUrl];
+            $progress['json_download'] = ['ok' => true, 'label' => 'Descarga del JSON', 'detail' => 'HTTP 200 · ' . strlen((string) $dl['content']) . ' bytes'];
+
+            $saved = $this->persistOfferRows(
+                $reportId,
+                (string) ($report['id_task'] ?? ('offer_' . $reportId)),
+                $decoded,
+                $downloadUrl,
+                false,
+                $progress
+            );
+            $saved['finished'] = true;
+
+            return $saved;
+        }
+
+        $requestedTs = !empty($report['requested_at']) ? (int) strtotime((string) $report['requested_at']) : time();
+        $ageSeconds = max(0, time() - $requestedTs);
+        if (in_array($httpCode, [0, 403, 404], true) && $ageSeconds < 1200) {
+            return [
+                'success' => true,
+                'finished' => false,
+                'status' => 'WAITING_CLOUDFRONT',
+                'report_id' => $reportId,
+                'id_task' => $report['id_task'] ?? null,
+                'source_json_name' => $srcName,
+                'message' => 'Esperando publicación de ' . ($srcName ?: 'JSON') . ' en CloudFront (HTTP ' . $httpCode . ' · ' . $ageSeconds . 's)…',
+            ];
+        }
+
+        $errMsg = 'No se pudo descargar ' . ($srcName ?: 'JSON') . ' desde CloudFront (HTTP ' . $httpCode . ')'
+            . (!empty($dl['error']) ? (': ' . $dl['error']) : '') . '.';
+        $this->updateReport($reportId, [
+            'status' => 'failed',
+            'error_message' => $errMsg,
+            'completed_at' => date('Y-m-d H:i:s'),
+        ]);
+
+        return [
+            'success' => false,
+            'finished' => true,
+            'status' => 'failed',
+            'message' => $errMsg,
+        ];
+    }
+
+    /**
+     * Registra en yuju_product_reports un JSON de ofertas ya descargado desde CloudFront
+     * (idempotente por download_url) y actualiza cache/yuju_products.json.
+     *
+     * @param string $downloadUrl
+     * @param array $offersRaw
+     * @param string $trigger
+     *
+     * @return array
+     */
+    public function importFromDownloadedJson($downloadUrl, $offersRaw, $trigger = 'manual')
+    {
+        $downloadUrl = trim((string) $downloadUrl);
+        if (!self::tableExists() || $downloadUrl === '' || !is_array($offersRaw)) {
+            return ['success' => false, 'message' => 'Datos insuficientes para importar reporte de ofertas.'];
+        }
+
+        $existing = Db::getInstance()->getRow(
+            'SELECT * FROM `' . _DB_PREFIX_ . 'yuju_product_reports`
+             WHERE report_type = \'' . pSQL(self::REPORT_TYPE) . '\'
+               AND download_url = \'' . pSQL($downloadUrl) . '\'
+             ORDER BY id DESC'
+        );
+
+        if ($existing && $existing['status'] === 'completed' && !empty($existing['file_path']) && is_readable($existing['file_path'])) {
+            $enriched = self::enrichReportRow($existing);
+
+            return [
+                'success' => true,
+                'reused' => true,
+                'report_id' => (int) $existing['id'],
+                'id_task' => $existing['id_task'],
+                'status' => 'completed',
+                'phase' => 'compare',
+                'report' => $enriched,
+                'source_json_name' => $enriched['source_json_name'],
+                'json_label' => $enriched['json_label'],
+                'is_from_cache' => !empty($enriched['is_from_cache']),
+            ];
+        }
+
+        $trigger = in_array($trigger, ['manual', 'scheduled', 'webhook'], true) ? $trigger : 'manual';
+        $now = date('Y-m-d H:i:s');
+
+        if ($existing && !empty($existing['id'])) {
+            $reportId = (int) $existing['id'];
+            $syntheticTask = (string) ($existing['id_task'] ?: ('offer_' . $reportId));
+        } else {
+            $syntheticTask = 'offer_' . date('YmdHis') . '_' . substr(md5($downloadUrl), 0, 8);
+            $insert = [
+                'id_task' => pSQL($syntheticTask),
+                'report_type' => pSQL(self::REPORT_TYPE),
+                'trigger' => pSQL($trigger),
+                'status' => 'processing',
+                'products_count' => 0,
+                'file_path' => '',
+                'file_size' => 0,
+                'download_url' => pSQL($downloadUrl),
+                'error_message' => '',
+                'meta_json' => pSQL(json_encode(['endpoint' => self::API_ENDPOINT, 'imported_from_url' => 1], JSON_UNESCAPED_UNICODE)),
+                'requested_at' => pSQL($now),
+                'completed_at' => null,
+                'utc_day' => pSQL(gmdate('Y-m-d')),
+                'created_at' => pSQL($now),
+                'updated_at' => pSQL($now),
+            ];
+            if (!Db::getInstance()->insert('yuju_product_reports', $insert)) {
+                return ['success' => false, 'message' => 'No se pudo registrar el reporte importado.'];
+            }
+            $reportId = (int) Db::getInstance()->Insert_ID();
+        }
+
+        $srcName = basename((string) parse_url($downloadUrl, PHP_URL_PATH));
+        $progress = $this->emptyProgressSteps();
+        $progress['api_request'] = ['ok' => true, 'label' => 'URL de CloudFront recuperada', 'detail' => $srcName ?: $downloadUrl];
+        $progress['got_url'] = ['ok' => true, 'label' => 'URL firmada (CloudFront)', 'detail' => $srcName ?: $downloadUrl];
+        $progress['json_download'] = ['ok' => true, 'label' => 'Descarga del JSON', 'detail' => 'HTTP 200 · ' . count($offersRaw) . ' filas'];
+
+        return $this->persistOfferRows($reportId, $syntheticTask, $offersRaw, $downloadUrl, false, $progress);
+    }
+
+    /**
+     * Intenta descargar una URL firmada reciente de CloudFront (<12h) que quedó pendiente o falló con 403
+     * (tanto en yuju_product_reports como en yuju_sync_logs) sin llamar a la API de Yuju.
+     *
+     * @param string $trigger
+     *
+     * @return array
+     */
+    protected function tryRescuePendingCloudFrontDownload($trigger = 'manual')
+    {
+        if (!self::tableExists()) {
+            return ['success' => false];
+        }
+
+        $cutoff = date('Y-m-d H:i:s', time() - self::INTERVAL_SECONDS);
+
+        // 1) Reporte offer pendiente/fallido en yuju_product_reports con URL de CloudFront
+        try {
+            $pending = Db::getInstance()->getRow(
+                'SELECT * FROM `' . _DB_PREFIX_ . 'yuju_product_reports`
+                 WHERE report_type = \'' . pSQL(self::REPORT_TYPE) . '\'
+                   AND status IN (\'processing\', \'failed\')
+                   AND download_url LIKE \'http%\'
+                   AND requested_at >= \'' . pSQL($cutoff) . '\'
+                 ORDER BY id DESC'
+            );
+        } catch (Exception $e) {
+            $pending = null;
+        }
+
+        if (is_array($pending) && !empty($pending['id']) && !empty($pending['download_url'])) {
+            $dl = $this->downloadOnceFromUrl((string) $pending['download_url'], 60);
+            if ((int) ($dl['http_code'] ?? 0) === 200 && !empty($dl['content'])) {
+                $decoded = json_decode($dl['content'], true);
+                if (is_array($decoded)) {
+                    $srcName = basename((string) parse_url((string) $pending['download_url'], PHP_URL_PATH));
+                    $progress = $this->emptyProgressSteps();
+                    $progress['api_request'] = ['ok' => true, 'label' => 'URL pendiente recuperada', 'detail' => 'Sin consumir cuota API'];
+                    $progress['got_url'] = ['ok' => true, 'label' => 'URL firmada (CloudFront)', 'detail' => $srcName];
+                    $progress['json_download'] = ['ok' => true, 'label' => 'Descarga del JSON', 'detail' => 'HTTP 200 · ' . strlen((string) $dl['content']) . ' bytes'];
+
+                    return $this->persistOfferRows(
+                        (int) $pending['id'],
+                        (string) ($pending['id_task'] ?: ('offer_' . (int) $pending['id'])),
+                        $decoded,
+                        (string) $pending['download_url'],
+                        false,
+                        $progress
+                    );
+                }
+            }
+        }
+
+        // 2) Descarga reciente en yuju_sync_logs (ej. sync_products que dio 403 y CloudFront ya publicó el archivo)
+        try {
+            $syncRows = Db::getInstance()->executeS(
+                'SELECT id, details, start_time FROM `' . _DB_PREFIX_ . 'yuju_sync_logs`
+                 WHERE details LIKE \'%download_url%\'
+                   AND start_time >= \'' . pSQL($cutoff) . '\'
+                 ORDER BY id DESC
+                 LIMIT 5'
+            );
+        } catch (Exception $e) {
+            $syncRows = [];
+        }
+
+        if (is_array($syncRows)) {
+            foreach ($syncRows as $sr) {
+                $details = json_decode((string) ($sr['details'] ?? ''), true);
+                if (!is_array($details) || empty($details['download_url'])) {
+                    continue;
+                }
+                $url = trim((string) $details['download_url']);
+                if (!preg_match('#^https?://#i', $url)) {
+                    continue;
+                }
+
+                // Si esa URL ya está completada en yuju_product_reports, no hay nada pendiente que rescatar
+                $already = Db::getInstance()->getValue(
+                    'SELECT id FROM `' . _DB_PREFIX_ . 'yuju_product_reports`
+                     WHERE report_type = \'' . pSQL(self::REPORT_TYPE) . '\'
+                       AND status = \'completed\'
+                       AND download_url = \'' . pSQL($url) . '\''
+                );
+                if ($already) {
+                    continue;
+                }
+
+                $dl = $this->downloadOnceFromUrl($url, 60);
+                if ((int) ($dl['http_code'] ?? 0) === 200 && !empty($dl['content'])) {
+                    $decoded = json_decode($dl['content'], true);
+                    if (is_array($decoded)) {
+                        $imported = $this->importFromDownloadedJson($url, $decoded, $trigger);
+                        if (!empty($imported['success'])) {
+                            return $imported;
+                        }
+                    }
+                }
+            }
+        }
+
+        return ['success' => false];
+    }
+
+    /**
+     * Descarga directa (1 solo intento, sin sleep) desde una URL de CloudFront.
+     *
+     * @param string $url
+     * @param int $timeout
+     *
+     * @return array{http_code:int,content:string|false,error:string}
+     */
+    protected function downloadOnceFromUrl($url, $timeout = 60)
+    {
+        $ch = curl_init();
+        curl_setopt_array($ch, [
+            CURLOPT_URL => $url,
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_TIMEOUT => (int) $timeout,
+            CURLOPT_FOLLOWLOCATION => true,
+            CURLOPT_SSL_VERIFYPEER => true,
+            CURLOPT_ENCODING => '',
+            CURLOPT_HTTPHEADER => [
+                'Accept: application/json',
+                'User-Agent: PrestaShop-Yuju-Module/1.0',
+            ],
+        ]);
+        $content = curl_exec($ch);
+        $httpCode = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        $error = curl_error($ch);
+        curl_close($ch);
+
+        return [
+            'http_code' => $httpCode,
+            'content' => $content,
+            'error' => $error,
+        ];
     }
 
     /**
@@ -530,10 +998,24 @@ class YujuProductOfferReport
     }
 
     /**
+     * Prioriza el reporte completado más reciente descargado realmente desde Yuju (http/https),
+     * y solo cae a uno de caché si no existe ningún otro archivo legible.
+     *
      * @return array|null
      */
     protected function getLatestCompletedOffer()
     {
+        $real = Db::getInstance()->getRow(
+            'SELECT * FROM `' . _DB_PREFIX_ . 'yuju_product_reports`
+             WHERE report_type = \'' . pSQL(self::REPORT_TYPE) . '\'
+               AND status = \'completed\'
+               AND download_url LIKE \'http%\'
+             ORDER BY id DESC'
+        );
+        if ($real && !empty($real['file_path']) && is_readable($real['file_path'])) {
+            return $real;
+        }
+
         $last = Db::getInstance()->getRow(
             'SELECT * FROM `' . _DB_PREFIX_ . 'yuju_product_reports`
              WHERE report_type = \'' . pSQL(self::REPORT_TYPE) . '\' AND status = \'completed\'
@@ -692,19 +1174,29 @@ class YujuProductOfferReport
             'from_cache' => $fromCache,
         ]);
 
+        $savedReport = $this->getReport($reportId);
+        $enriched = is_array($savedReport) ? self::enrichReportRow($savedReport) : null;
+        $srcInfo = is_array($savedReport)
+            ? self::extractSourceJsonInfo($savedReport)
+            : ['json_name' => '', 'json_label' => '', 'is_from_cache' => (bool) $fromCache];
+
         return [
             'success' => true,
             'message' => $fromCache
                 ? 'CloudFront falló (403); se usó cache local (' . $count . ' SKUs).'
-                : 'Reporte de ofertas guardado (' . $count . ' SKUs).',
+                : 'Reporte de ofertas guardado (' . $count . ' SKUs'
+                    . ($srcInfo['json_name'] !== '' ? (' · ' . $srcInfo['json_name']) : '') . ').',
             'report_id' => $reportId,
             'id_task' => $syntheticTask,
             'status' => 'completed',
             'phase' => 'compare',
             'products_count' => $count,
             'from_cache' => $fromCache,
+            'is_from_cache' => $srcInfo['is_from_cache'],
+            'source_json_name' => $srcInfo['json_name'],
+            'json_label' => $srcInfo['json_label'],
             'quota' => self::getQuotaStatus(),
-            'report' => $this->getReport($reportId),
+            'report' => $enriched,
             'finished' => true,
             'progress' => $progress,
             'got_url' => true,

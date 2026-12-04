@@ -72,11 +72,16 @@
                                     <option value="">— Elija un reporte completado —</option>
                                     {assign var=reports_list value=$saved_reports|default:$gral_reports}
                                     {foreach from=$reports_list item=rep}
-                                        <option value="{$rep.id|intval}" data-type="{$rep.report_type|default:'gral'|escape:'html':'UTF-8'}">
+                                        <option value="{$rep.id|intval}" data-type="{$rep.report_type|default:'gral'|escape:'html':'UTF-8'}" data-json="{$rep.json_label|default:$rep.source_json_name|default:''|escape:'html':'UTF-8'}" data-from-cache="{if !empty($rep.is_from_cache)}1{else}0{/if}">
                                             #{$rep.id|intval}
                                             · {if isset($rep.report_type) && $rep.report_type == 'offer'}OFERTA{else}GENERAL{/if}
                                             · {$rep.requested_at|escape:'html':'UTF-8'}
                                             · {$rep.products_count|intval} prod.
+                                            {if !empty($rep.json_label)}
+                                                · {$rep.json_label|escape:'html':'UTF-8'}
+                                            {elseif !empty($rep.source_json_name)}
+                                                · {$rep.source_json_name|escape:'html':'UTF-8'}
+                                            {/if}
                                         </option>
                                     {/foreach}
                                 </select>

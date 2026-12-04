@@ -446,6 +446,20 @@ try {
             ];
             
             file_put_contents($cache_meta_file, json_encode($cache_metadata, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE));
+
+            // Registrar también el JSON descargado en yuju_product_reports para el Auditor
+            try {
+                $offerReportClassFile = dirname(__FILE__) . '/../classes/YujuProductOfferReport.php';
+                if (!class_exists('YujuProductOfferReport') && file_exists($offerReportClassFile)) {
+                    require_once $offerReportClassFile;
+                }
+                if (class_exists('YujuProductOfferReport')) {
+                    $offerReportSvc = new YujuProductOfferReport();
+                    $offerReportSvc->importFromDownloadedJson($download_url, $yuju_products, 'scheduled');
+                }
+            } catch (Exception $e) {
+                log_message("⚠ No se pudo registrar el reporte en yuju_product_reports: " . $e->getMessage(), 'warning', $is_web);
+            }
             
             // Calcular productos base vs variaciones
             $base_products = [];

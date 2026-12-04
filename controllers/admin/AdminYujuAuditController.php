@@ -347,6 +347,14 @@ class AdminYujuAuditController extends ModuleAdminController
             return $result;
         }
 
+        // CloudFront aún no publicó el archivo (HTTP 403/404): pasar a polling sobre la misma URL
+        if (($result['phase'] ?? '') === 'waiting') {
+            $result['report_type'] = 'offer';
+            $result['offer_quota'] = YujuProductOfferReport::getQuotaStatus();
+
+            return $result;
+        }
+
         $auditor = new YujuOfferAuditor();
         $started = $auditor->startRunFromSavedReport(
             (int) $result['report_id'],
@@ -368,6 +376,9 @@ class AdminYujuAuditController extends ModuleAdminController
         $started['progress'] = $result['progress'] ?? null;
         $started['got_url'] = !empty($result['got_url']);
         $started['json_downloaded'] = !empty($result['json_downloaded']);
+        $started['source_json_name'] = $result['source_json_name'] ?? '';
+        $started['json_label'] = $result['json_label'] ?? '';
+        $started['is_from_cache'] = !empty($result['is_from_cache']);
 
         return $started;
     }
@@ -426,7 +437,8 @@ class AdminYujuAuditController extends ModuleAdminController
     }
 
     /**
-     * GET products-gral-report/{id_task} → cuando COMPLETED inicia comparación.
+     * Consulta estado/descarga de un reporte pendiente (gral u offer en CloudFront)
+     * y cuando termina inicia la comparación.
      */
     public function ajaxProcessPollGralForAudit()
     {
@@ -436,25 +448,46 @@ class AdminYujuAuditController extends ModuleAdminController
                 $this->yujuAjaxResponse(json_encode(['success' => false, 'message' => 'report_id requerido']));
             }
 
-            $service = new YujuProductGralReport();
-            $poll = $service->pollAndDownload($reportId);
+            $lookup = new YujuProductGralReport();
+            $reportMeta = $lookup->getReport($reportId);
+            $isOffer = is_array($reportMeta)
+                && (($reportMeta['report_type'] ?? '') === YujuProductOfferReport::REPORT_TYPE);
+
+            if ($isOffer && class_exists('YujuProductOfferReport')) {
+                $service = new YujuProductOfferReport();
+                $poll = $service->pollAndDownload($reportId);
+            } else {
+                $service = $lookup;
+                $poll = $service->pollAndDownload($reportId);
+            }
+
+            if (!empty($poll['finished']) && empty($poll['success'])) {
+                $this->yujuAjaxResponse(json_encode([
+                    'success' => false,
+                    'message' => $poll['message'] ?? 'No se pudo completar la descarga del reporte.',
+                    'report_id' => $reportId,
+                    'report_type' => $isOffer ? 'offer' : 'gral',
+                ]));
+            }
 
             if (empty($poll['finished']) || empty($poll['success'])) {
                 $report = $service->getReport($reportId);
                 $this->yujuAjaxResponse(json_encode([
                     'success' => true,
                     'phase' => 'waiting',
+                    'report_type' => $isOffer ? 'offer' : 'gral',
                     'message' => $poll['message'] ?? 'Aún generando el JSONL…',
                     'report_id' => $reportId,
                     'id_task' => $report['id_task'] ?? null,
                     'api_status' => $poll['status'] ?? ($report['status'] ?? 'PROCESSING'),
+                    'source_json_name' => $poll['source_json_name'] ?? '',
                     'report' => $report,
                 ]));
             }
 
             $fields = $this->getAuditFieldsFromRequest();
             $auditor = new YujuOfferAuditor();
-            $started = $auditor->startRunFromGralReport(
+            $started = $auditor->startRunFromSavedReport(
                 $reportId,
                 'manual',
                 'visual',
@@ -464,7 +497,15 @@ class AdminYujuAuditController extends ModuleAdminController
                     'reanalyze' => 0,
                 ]
             );
+            $reportAfter = $service->getReport($reportId);
+            $srcInfo = (is_array($reportAfter) && class_exists('YujuProductOfferReport'))
+                ? YujuProductOfferReport::extractSourceJsonInfo($reportAfter)
+                : ['json_name' => '', 'json_label' => '', 'is_from_cache' => false];
+
             $started['phase'] = 'compare';
+            $started['source_json_name'] = $srcInfo['json_name'];
+            $started['json_label'] = $srcInfo['json_label'];
+            $started['is_from_cache'] = $srcInfo['is_from_cache'];
             $this->yujuAjaxResponse(json_encode($started));
         } catch (Exception $e) {
             $this->yujuAjaxResponse(json_encode(['success' => false, 'message' => $e->getMessage()]));
@@ -496,7 +537,7 @@ class AdminYujuAuditController extends ModuleAdminController
 
             $fields = $this->getAuditFieldsFromRequest();
             $auditor = new YujuOfferAuditor();
-            $started = $auditor->startRunFromGralReport(
+            $started = $auditor->startRunFromSavedReport(
                 $reportId,
                 'manual',
                 'visual',
@@ -506,7 +547,16 @@ class AdminYujuAuditController extends ModuleAdminController
                     'reanalyze' => 1,
                 ]
             );
+            $lookup = new YujuProductGralReport();
+            $repMeta = $lookup->getReport($reportId);
+            $srcInfo = (is_array($repMeta) && class_exists('YujuProductOfferReport'))
+                ? YujuProductOfferReport::extractSourceJsonInfo($repMeta)
+                : ['json_name' => '', 'json_label' => '', 'is_from_cache' => false];
+
             $started['phase'] = 'compare';
+            $started['source_json_name'] = $srcInfo['json_name'];
+            $started['json_label'] = $srcInfo['json_label'];
+            $started['is_from_cache'] = $srcInfo['is_from_cache'];
             $this->yujuAjaxResponse(json_encode($started));
         } catch (Exception $e) {
             $this->yujuAjaxResponse(json_encode(['success' => false, 'message' => $e->getMessage()]));

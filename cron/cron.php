@@ -918,6 +918,20 @@ try {
                                             
                                             if ($dl_http_code === 200 && !empty($json_content)) {
                                                 $json_products = json_decode($json_content, true);
+                                                if (is_array($json_products) && !empty($json_products)) {
+                                                    try {
+                                                        $offerReportClassFile = dirname(__FILE__) . '/../classes/YujuProductOfferReport.php';
+                                                        if (!class_exists('YujuProductOfferReport') && file_exists($offerReportClassFile)) {
+                                                            require_once $offerReportClassFile;
+                                                        }
+                                                        if (class_exists('YujuProductOfferReport')) {
+                                                            $offerReportSvc = new YujuProductOfferReport();
+                                                            $offerReportSvc->importFromDownloadedJson($download_url, $json_products, 'manual');
+                                                        }
+                                                    } catch (Exception $e) {
+                                                        // No interrumpir el renderizado de la tabla si falla el registro auxiliar
+                                                    }
+                                                }
                                             } else {
                                                 $download_error = "Error al descargar JSON: HTTP $dl_http_code" . ($dl_error ? " - $dl_error" : "");
                                                 
