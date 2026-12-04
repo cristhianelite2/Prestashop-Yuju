@@ -16,6 +16,8 @@ require_once dirname(__FILE__) . '/YujuLogger.php';
 require_once dirname(__FILE__) . '/YujuOAuth.php';
 require_once dirname(__FILE__) . '/../config/config.php';
 
+require_once dirname(__FILE__) . '/YujuReportDownloader.php';
+
 class YujuProductOfferReport
 {
     const REPORT_TYPE = 'offer';
@@ -756,19 +758,8 @@ class YujuProductOfferReport
 
         $downloadUrl = $urlResult['url'];
         $gotUrlOnce = true;
-        $download = $this->downloadOfferJson($downloadUrl);
-
-        // CloudFront a veces da 403 en el 1.er intento (URL firmada recién emitida).
-        // Reintentar LA MISMA URL — NO pedir otra a la API (eso gasta/bloquea el cupo 12h).
-        $sameUrlAttempt = 1;
-        while ((int) ($download['http_code'] ?? 0) === 403 && $sameUrlAttempt < 4) {
-            ++$sameUrlAttempt;
-            $this->logger->warning('CloudFront 403 en offer-report; reintento misma URL #' . $sameUrlAttempt, [
-                'url_preview' => substr((string) $downloadUrl, 0, 120),
-            ]);
-            sleep(2);
-            $download = $this->downloadOfferJson($downloadUrl);
-        }
+        $download = YujuReportDownloader::download($downloadUrl);
+        $sameUrlAttempt = $download['attempts'];
 
         $httpDl = (int) ($download['http_code'] ?? 0);
         if ($httpDl !== 200 || empty($download['content'])) {
@@ -903,130 +894,6 @@ class YujuProductOfferReport
         }
 
         return ['success' => true, 'url' => $apiResponse['url'], 'http_code' => 200];
-    }
-
-    /**
-     * Descarga JSON desde URL firmada CloudFront.
-     * NO enviar Authorization (rompe la firma). Alineado con sync_products + OfferAuditor.
-     *
-     * @param string $downloadUrl
-     *
-     * @return array
-     */
-    protected function downloadOfferJson($downloadUrl)
-    {
-        $strategies = [
-            // Exacto sync_products.php (sin CURLOPT_ENCODING)
-            [
-                'headers' => [
-                    'Accept: application/json',
-                    'User-Agent: PrestaShop-Yuju-Module/1.0',
-                ],
-                'encoding' => false,
-            ],
-            // Como YujuOfferAuditor (gzip automático)
-            [
-                'headers' => [
-                    'Accept: application/json',
-                    'User-Agent: PrestaShop-Yuju-Module/1.0',
-                ],
-                'encoding' => true,
-            ],
-            // Sin Accept estricto
-            [
-                'headers' => [
-                    'User-Agent: PrestaShop-Yuju-Module/1.0',
-                ],
-                'encoding' => true,
-            ],
-            // Sin headers custom
-            [
-                'headers' => [],
-                'encoding' => true,
-            ],
-            [
-                'headers' => [],
-                'encoding' => false,
-            ],
-        ];
-
-        $lastCode = 0;
-        $lastContent = false;
-        $lastError = '';
-
-        foreach ($strategies as $strategy) {
-            $ch = curl_init();
-            $opts = [
-                CURLOPT_URL => $downloadUrl,
-                CURLOPT_RETURNTRANSFER => true,
-                CURLOPT_TIMEOUT => 180,
-                CURLOPT_FOLLOWLOCATION => true,
-                CURLOPT_MAXREDIRS => 5,
-                CURLOPT_SSL_VERIFYPEER => true,
-                CURLOPT_SSL_VERIFYHOST => 2,
-                CURLOPT_HTTP_VERSION => CURL_HTTP_VERSION_1_1,
-            ];
-            if (!empty($strategy['encoding'])) {
-                $opts[CURLOPT_ENCODING] = '';
-            }
-            if (!empty($strategy['headers'])) {
-                $opts[CURLOPT_HTTPHEADER] = $strategy['headers'];
-            }
-            curl_setopt_array($ch, $opts);
-            $content = curl_exec($ch);
-            $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
-            $err = curl_error($ch);
-            curl_close($ch);
-
-            $lastCode = $code;
-            $lastContent = $content;
-            $lastError = $err;
-            if ($code === 200 && $content !== false && $content !== '') {
-                return ['http_code' => $code, 'content' => $content, 'error' => ''];
-            }
-            if ($code !== 403 && $code !== 0) {
-                break;
-            }
-        }
-
-        // Último recurso: file_get_contents
-        if ($lastCode === 403 || $lastCode === 0) {
-            $ctx = stream_context_create([
-                'http' => [
-                    'method' => 'GET',
-                    'timeout' => 180,
-                    'header' => "User-Agent: PrestaShop-Yuju-Module/1.0\r\nAccept: application/json\r\n",
-                    'ignore_errors' => true,
-                    'follow_location' => 1,
-                ],
-                'ssl' => [
-                    'verify_peer' => true,
-                    'verify_peer_name' => true,
-                ],
-            ]);
-            $content = @file_get_contents($downloadUrl, false, $ctx);
-            $code = 0;
-            if (isset($http_response_header) && is_array($http_response_header)) {
-                foreach ($http_response_header as $h) {
-                    if (preg_match('/^HTTP\/\S+\s+(\d+)/', $h, $m)) {
-                        $code = (int) $m[1];
-                    }
-                }
-            }
-            if ($code === 200 && $content) {
-                return ['http_code' => 200, 'content' => $content, 'error' => ''];
-            }
-            if ($code > 0) {
-                $lastCode = $code;
-                $lastContent = $content;
-            }
-        }
-
-        return [
-            'http_code' => $lastCode,
-            'content' => $lastContent,
-            'error' => $lastError,
-        ];
     }
 
     /**

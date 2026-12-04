@@ -19,6 +19,7 @@ if (!defined('_PS_VERSION_')) {
 require_once dirname(__FILE__) . '/../classes/YujuOAuth.php';
 require_once dirname(__FILE__) . '/../classes/YujuApiClient.php';
 require_once dirname(__FILE__) . '/../classes/YujuLogger.php';
+require_once dirname(__FILE__) . '/../classes/YujuReportDownloader.php';
 require_once dirname(__FILE__) . '/../config/config.php';
 
 $logger = new YujuLogger();
@@ -204,26 +205,55 @@ try {
         Db::getInstance()->insert('yuju_sync_logs', $log_data);
         $log_id = (int)Db::getInstance()->Insert_ID();
         
-        // Paso 1: Solicitar la URL del JSON
-        $ch = curl_init();
-        curl_setopt_array($ch, [
-            CURLOPT_URL => $request_url,
-            CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_TIMEOUT => 60,
-            CURLOPT_HTTPHEADER => [
-                'Content-Type: application/json',
-                'Accept: application/json',
-                'Authorization: Bearer ' . $token
-            ],
-        ]);
+        // Si un intento reciente obtuvo URL pero no alcanzó a bajar el archivo, reutilizarla:
+        // pedir otra dentro de las 12h devuelve el bloqueo de Yuju.
+        $recovered_url = null;
+        $failed_logs = Db::getInstance()->executeS(
+            'SELECT `details` FROM `' . _DB_PREFIX_ . 'yuju_sync_logs`
+             WHERE `entity_type` = "products"
+             AND `sync_direction` = "yuju_to_prestashop"
+             AND `status` = "failed"
+             AND `start_time` >= "' . pSQL(date('Y-m-d H:i:s', time() - $cache_lifetime)) . '"
+             ORDER BY `id` DESC'
+        );
+        foreach ((array) $failed_logs as $failed_log) {
+            $failed_details = json_decode(isset($failed_log['details']) ? $failed_log['details'] : '', true);
+            if (!empty($failed_details['download_url'])) {
+                if (YujuReportDownloader::isAvailable($failed_details['download_url'])) {
+                    $recovered_url = $failed_details['download_url'];
+                }
+                break;
+            }
+        }
+
+        if ($recovered_url) {
+            log_message("✓ Recuperando el reporte de un intento anterior (no se pide uno nuevo)", 'success', $is_web);
+            $response = '';
+            $http_code = 200;
+            $curl_error = '';
+            $api_response = ['url' => $recovered_url];
+        } else {
+            // Paso 1: Solicitar la URL del JSON
+            $ch = curl_init();
+            curl_setopt_array($ch, [
+                CURLOPT_URL => $request_url,
+                CURLOPT_RETURNTRANSFER => true,
+                CURLOPT_TIMEOUT => 60,
+                CURLOPT_HTTPHEADER => [
+                    'Content-Type: application/json',
+                    'Accept: application/json',
+                    'Authorization: Bearer ' . $token
+                ],
+            ]);
         
-        $response = curl_exec($ch);
-        $http_code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        $curl_error = curl_error($ch);
-        curl_close($ch);
+            $response = curl_exec($ch);
+            $http_code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+            $curl_error = curl_error($ch);
+            curl_close($ch);
         
-        $api_response = json_decode($response, true);
-        
+            $api_response = json_decode($response, true);
+        }
+
         // Actualizar log con código HTTP y respuesta
         $log_details = json_decode(Db::getInstance()->getValue('SELECT details FROM ' . _DB_PREFIX_ . 'yuju_sync_logs WHERE id = ' . $log_id), true);
         $log_details['http_code'] = $http_code;
@@ -326,87 +356,17 @@ try {
             // Paso 2: Descargar el JSON desde la URL proporcionada
             log_message("➤ PASO 2: Descargando archivo JSON desde la URL...", 'info', $is_web);
             
-            // IMPORTANTE: CloudFront usa signed URLs, NO enviar headers de autorización
-            $ch = curl_init();
-            curl_setopt_array($ch, [
-                CURLOPT_URL => $download_url,
-                CURLOPT_RETURNTRANSFER => true,
-                CURLOPT_TIMEOUT => 120, // Mayor timeout para descargas grandes
-                CURLOPT_FOLLOWLOCATION => true,
-                CURLOPT_SSL_VERIFYPEER => true,
-                // NO enviar Authorization header - CloudFront usa signed URLs
-                CURLOPT_HTTPHEADER => [
-                    'Accept: application/json',
-                    'User-Agent: PrestaShop-Yuju-Module/1.0'
-                ],
-            ]);
-            
-            $json_content = curl_exec($ch);
-            $download_http_code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-            $download_size = curl_getinfo($ch, CURLINFO_SIZE_DOWNLOAD);
-            $download_error = curl_error($ch);
-            curl_close($ch);
-            
-            // Si falla con 403, intentar una segunda vez después de un pequeño delay
-            if ($download_http_code === 403) {
-                log_message("⚠ Error 403 detectado, reintentando en 2 segundos...", 'warning', $is_web);
-                sleep(2);
-                
-                // Segundo intento - solicitar NUEVA URL a Yuju
-                log_message("➤ Solicitando nueva URL de descarga...", 'info', $is_web);
-                
-                $ch = curl_init();
-                curl_setopt_array($ch, [
-                    CURLOPT_URL => $request_url, // Solicitar nueva URL
-                    CURLOPT_RETURNTRANSFER => true,
-                    CURLOPT_TIMEOUT => 60,
-                    CURLOPT_HTTPHEADER => [
-                        'Content-Type: application/json',
-                        'Accept: application/json',
-                        'Authorization: Bearer ' . $token
-                    ],
-                ]);
-                
-                $response = curl_exec($ch);
-                $http_code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-                curl_close($ch);
-                
-                if ($http_code === 200) {
-                    $api_response = json_decode($response, true);
-                    if (isset($api_response['url'])) {
-                        $download_url = $api_response['url'];
-                        log_message("✓ Nueva URL obtenida, descargando...", 'success', $is_web);
-                        
-                        // Descargar con la nueva URL
-                        $ch = curl_init();
-                        curl_setopt_array($ch, [
-                            CURLOPT_URL => $download_url,
-                            CURLOPT_RETURNTRANSFER => true,
-                            CURLOPT_TIMEOUT => 120,
-                            CURLOPT_FOLLOWLOCATION => true,
-                            CURLOPT_SSL_VERIFYPEER => true,
-                            CURLOPT_HTTPHEADER => [
-                                'Accept: application/json',
-                                'User-Agent: PrestaShop-Yuju-Module/1.0'
-                            ],
-                        ]);
-                        
-                        $json_content = curl_exec($ch);
-                        $download_http_code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-                        $download_size = curl_getinfo($ch, CURLINFO_SIZE_DOWNLOAD);
-                        $download_error = curl_error($ch);
-                        curl_close($ch);
-                        
-                        log_message("✓ Reintento exitoso - HTTP $download_http_code", 'success', $is_web);
-                        
-                        // Actualizar log con info del reintento
-                        $log_details['retry_attempted'] = true;
-                        $log_details['retry_successful'] = ($download_http_code === 200);
-                        $log_details['download_url_retry'] = $download_url;
-                    }
-                }
-            }
-            
+            // Yuju entrega la URL antes de terminar el archivo: esperar sobre la MISMA URL
+            $download = YujuReportDownloader::download($download_url, 120, function ($code, $delay) use ($is_web) {
+                log_message("⏳ El archivo aún no está listo (HTTP $code), reintentando en $delay segundos...", 'warning', $is_web);
+            });
+            $json_content = $download['content'];
+            $download_http_code = $download['http_code'];
+            $download_size = $download['size'];
+            $download_error = $download['error'];
+            $log_details['download_attempts'] = $download['attempts'];
+            $log_details['download_waited_seconds'] = $download['waited'];
+
             if ($download_http_code !== 200) {
                 // Actualizar log - error en descarga
                 $log_details['download_error'] = "Error HTTP $download_http_code: $download_error";

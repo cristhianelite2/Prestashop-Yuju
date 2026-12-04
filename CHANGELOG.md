@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-04 — Error 403 al descargar reportes de Yuju
+- Causa: Yuju entrega la URL antes de terminar de escribir el archivo (unos segundos); mientras no existe, CloudFront/S3 responde 403.
+- `YujuReportDownloader` espera y reintenta la misma URL (hasta 60 s). Lo usan el sync de productos, el offer-report, el reporte general y la auditoría.
+- El sync de productos recupera la URL de un intento fallido de las últimas 12 h en lugar de pedir otra (que choca con el bloqueo de la API).
+
 ## 2026-12-03 — Cron web sin timeout (error 524)
 - `cron.php` por URL responde de inmediato y continúa en segundo plano (`YujuCronBackground`). Cada visita muestra el informe de la ejecución anterior (`cache/cron_last_output.php`); mientras hay una en curso, muestra su avance.
 

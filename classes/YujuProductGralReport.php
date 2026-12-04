@@ -13,6 +13,8 @@ require_once dirname(__FILE__) . '/YujuLogger.php';
 require_once dirname(__FILE__) . '/YujuOAuth.php';
 require_once dirname(__FILE__) . '/../config/config.php';
 
+require_once dirname(__FILE__) . '/YujuReportDownloader.php';
+
 class YujuProductGralReport
 {
     const REPORT_TYPE = 'gral';
@@ -607,14 +609,7 @@ class YujuProductGralReport
      */
     public function downloadAndStore($reportId, $idTask, $url)
     {
-        $download = $this->downloadSignedFile($url);
-        if ((int) $download['http_code'] !== 200 || empty($download['content'])) {
-            // Reintento corto
-            if ((int) $download['http_code'] === 403) {
-                sleep(2);
-                $download = $this->downloadSignedFile($url);
-            }
-        }
+        $download = YujuReportDownloader::download($url, 300);
 
         if ((int) $download['http_code'] !== 200 || empty($download['content'])) {
             $this->updateReport($reportId, [
@@ -679,32 +674,6 @@ class YujuProductGralReport
             'finished' => true,
             'report' => $this->getReport($reportId),
         ];
-    }
-
-    /**
-     * @param string $url
-     *
-     * @return array{http_code:int,content:string|false}
-     */
-    protected function downloadSignedFile($url)
-    {
-        $ch = curl_init();
-        curl_setopt_array($ch, [
-            CURLOPT_URL => $url,
-            CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_TIMEOUT => 300,
-            CURLOPT_FOLLOWLOCATION => true,
-            CURLOPT_SSL_VERIFYPEER => true,
-            CURLOPT_ENCODING => '',
-            CURLOPT_HTTPHEADER => [
-                'User-Agent: PrestaShop-Yuju-Module/1.0',
-            ],
-        ]);
-        $content = curl_exec($ch);
-        $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        curl_close($ch);
-
-        return ['http_code' => $code, 'content' => $content];
     }
 
     /**

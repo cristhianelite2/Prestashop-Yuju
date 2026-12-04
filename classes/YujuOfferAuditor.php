@@ -15,6 +15,8 @@ require_once dirname(__FILE__) . '/YujuProductGralReport.php';
 require_once dirname(__FILE__) . '/YujuProductOfferReport.php';
 require_once dirname(__FILE__) . '/../config/config.php';
 
+require_once dirname(__FILE__) . '/YujuReportDownloader.php';
+
 class YujuOfferAuditor
 {
     const CACHE_OFFERS_FILE = 'yuju_products.json';
@@ -2525,7 +2527,7 @@ class YujuOfferAuditor
     }
 
     /**
-     * Descarga offer-report (mismo flujo que sync_products + reintento 403).
+     * Descarga offer-report (mismo flujo que sync_products).
      * CloudFront usa URL firmada: no enviar Authorization.
      *
      * @return array
@@ -2545,18 +2547,7 @@ class YujuOfferAuditor
         }
 
         $downloadUrl = $urlResult['url'];
-        $download = $this->downloadOfferJson($downloadUrl);
-
-        // Reintento como en sync_products: 403 → nueva URL → descargar otra vez
-        if ((int) ($download['http_code'] ?? 0) === 403) {
-            $this->logger->warning('CloudFront 403 en offer-report, reintentando con nueva URL...');
-            sleep(2);
-            $urlResult = $this->requestOfferReportUrl($requestUrl, $token);
-            if (!empty($urlResult['success'])) {
-                $downloadUrl = $urlResult['url'];
-                $download = $this->downloadOfferJson($downloadUrl);
-            }
-        }
+        $download = YujuReportDownloader::download($downloadUrl);
 
         if ((int) ($download['http_code'] ?? 0) !== 200 || empty($download['content'])) {
             return [
@@ -2618,68 +2609,6 @@ class YujuOfferAuditor
         }
 
         return ['success' => true, 'url' => $apiResponse['url']];
-    }
-
-    /**
-     * Descarga JSON desde CloudFront (signed URL). Sin Authorization.
-     *
-     * @param string $downloadUrl
-     *
-     * @return array{http_code:int,content:string|false,error:string}
-     */
-    protected function downloadOfferJson($downloadUrl)
-    {
-        $attempts = [
-            // Igual que sync_products
-            [
-                'Accept: application/json',
-                'User-Agent: PrestaShop-Yuju-Module/1.0',
-            ],
-            // Algunos CDN firman rechazo con Accept "application/json"
-            [
-                'User-Agent: PrestaShop-Yuju-Module/1.0',
-            ],
-            // Último recurso: sin headers custom
-            [],
-        ];
-
-        $lastCode = 0;
-        $lastContent = false;
-        $lastError = '';
-
-        foreach ($attempts as $headers) {
-            $ch = curl_init();
-            $opts = [
-                CURLOPT_URL => $downloadUrl,
-                CURLOPT_RETURNTRANSFER => true,
-                CURLOPT_TIMEOUT => 180,
-                CURLOPT_FOLLOWLOCATION => true,
-                CURLOPT_SSL_VERIFYPEER => true,
-                CURLOPT_ENCODING => '',
-            ];
-            if (!empty($headers)) {
-                $opts[CURLOPT_HTTPHEADER] = $headers;
-            }
-            curl_setopt_array($ch, $opts);
-            $content = curl_exec($ch);
-            $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
-            $error = curl_error($ch);
-            curl_close($ch);
-
-            $lastCode = $code;
-            $lastContent = $content;
-            $lastError = $error;
-
-            if ($code === 200 && !empty($content)) {
-                return ['http_code' => $code, 'content' => $content, 'error' => ''];
-            }
-            // Si no es 403, no tiene sentido rotar headers
-            if ($code !== 403 && $code !== 0) {
-                break;
-            }
-        }
-
-        return ['http_code' => $lastCode, 'content' => $lastContent, 'error' => $lastError];
     }
 
     /**
