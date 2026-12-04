@@ -1,5 +1,8 @@
 # Changelog
 
+## 2026-12-04 — Buscador en la tabla de productos del cron
+- La «Tabla de Productos» de `cron.php` busca por SKU, nombre o ID Yuju (incluye variaciones y atributos) sobre todas las páginas.
+
 ## 2026-12-04 — Precio y órdenes solo de la tienda conectada
 - `YujuConnectedShop`: el precio enviado a Yuju (sync, auditoría, monitoreo, hooks, Excel) se calcula en la tienda conectada, no en la del contexto.
 - Cliente, carrito y orden de Yuju se crean en la tienda conectada.

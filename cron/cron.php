@@ -1001,6 +1001,16 @@ try {
                                                     </span>
                                                 </summary>
                                                 
+                                                <div class="mt-3 flex items-center gap-2">
+                                                    <i class="fas fa-search text-gray-400"></i>
+                                                    <input type="search"
+                                                           id="products-search-<?php echo $download['id']; ?>"
+                                                           class="flex-1 px-3 py-2 text-sm border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-indigo-400"
+                                                           placeholder="Buscar por SKU, nombre o ID Yuju (incluye variaciones)"
+                                                           autocomplete="off"
+                                                           oninput="searchProducts(<?php echo (int) $download['id']; ?>)">
+                                                </div>
+
                                                 <div id="products-table-<?php echo $download['id']; ?>" class="mt-3 bg-gray-50 rounded-lg p-4 overflow-x-auto">
                                                     <table class="min-w-full divide-y divide-gray-200 text-xs">
                                                         <thead class="bg-gray-100">
@@ -2084,9 +2094,17 @@ try {
                 return;
             }
             
+            // Con búsqueda activa, paginar solo las coincidencias
+            const searchInput = document.getElementById('products-search-' + downloadId);
+            const terms = searchInput ? normalizeSearchText(searchInput.value).split(/\s+/).filter(Boolean) : [];
+            const items = terms.length ? productsData.filter(item => productMatches(item, terms)) : productsData;
+            totalItems = items.length;
+            totalPages = Math.max(1, Math.ceil(totalItems / perPage));
+            page = Math.min(Math.max(1, page), totalPages);
+
             // Calcular offset
             const offset = (page - 1) * perPage;
-            const paginatedItems = productsData.slice(offset, offset + perPage);
+            const paginatedItems = items.slice(offset, offset + perPage);
             
             // Renderizar tabla
             let tableHTML = `
@@ -2141,10 +2159,11 @@ try {
                     </tr>
                 `;
                 
-                // Fila de variaciones (colapsada)
+                // Fila de variaciones (colapsada salvo que la búsqueda coincida solo en ellas)
                 if (hasVariations) {
+                    const openVariations = terms.length > 0 && !productMatches({ product: product }, terms);
                     tableHTML += `
-                        <tr id="${rowId}" class="hidden bg-indigo-50">
+                        <tr id="${rowId}" class="${openVariations ? '' : 'hidden '}bg-indigo-50">
                             <td colspan="7" class="px-3 py-2">
                                 <div class="ml-8 border-l-2 border-indigo-300 pl-4">
                                     <p class="text-xs font-semibold text-indigo-900 mb-2">
@@ -2241,16 +2260,52 @@ try {
                 `;
             }
             
+            if (terms.length && totalItems === 0) {
+                tableHTML = '<p class="text-sm text-gray-600 text-center py-4">Ningún producto coincide con la búsqueda.</p>';
+            }
+
             // Actualizar el contenedor
             document.getElementById('products-table-' + downloadId).innerHTML = tableHTML;
             
             // Actualizar información de paginación en el summary
-            document.getElementById('pagination-info-' + downloadId).textContent = `(Página ${page} de ${totalPages} - ${totalItems} productos base)`;
+            const countLabel = terms.length ? `${totalItems} de ${productsData.length} productos base` : `${totalItems} productos base`;
+            document.getElementById('pagination-info-' + downloadId).textContent = `(Página ${page} de ${totalPages} - ${countLabel})`;
             
             // Actualizar config
             config.currentPage = page;
         }
         
+        // Minúsculas y sin acentos, para que "camara" encuentre "Cámara"
+        function normalizeSearchText(value) {
+            return String(value === null || value === undefined ? '' : value)
+                .normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+        }
+
+        // Todas las palabras deben aparecer en el producto o en una misma variación
+        function productMatches(item, terms) {
+            const base = item.product || {};
+            return [base].concat(item.variations || []).some(row => {
+                const values = [row.sku, row.sku_simple, row.name, row.id_product, row.id];
+                if (row !== base) {
+                    values.push(base.name);
+                    (Array.isArray(row.attributes) ? row.attributes : []).forEach(attr => values.push(attr.value));
+                }
+                const text = normalizeSearchText(values.join(' '));
+                return terms.every(term => text.includes(term));
+            });
+        }
+
+        const productSearchTimers = {};
+        function searchProducts(downloadId) {
+            clearTimeout(productSearchTimers[downloadId]);
+            productSearchTimers[downloadId] = setTimeout(function () {
+                const config = window['productsConfig_' + downloadId];
+                if (config) {
+                    loadProductsPage(downloadId, 1, config.totalPages, config.totalItems, config.perPage);
+                }
+            }, 250);
+        }
+
         function escapeHtml(text) {
             const div = document.createElement('div');
             div.textContent = text;
