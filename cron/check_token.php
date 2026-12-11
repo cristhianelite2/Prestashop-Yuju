@@ -174,12 +174,11 @@ function sendNotification($subject, $message)
 {
     global $logger;
     
-    $admin_email = Configuration::get('PS_SHOP_EMAIL');
-    
-    if (!$admin_email) {
-        $logger->log('warning', 'No se pudo enviar email: administrador no configurado');
+    // Avisos desactivados por defecto (Configuración → Configuración de Registro).
+    if (!YujuConfig::notificationsEnabled()) {
         return false;
     }
+    $admin_email = YujuConfig::getNotificationEmail();
     
     $email_vars = [
         '{subject}' => $subject,

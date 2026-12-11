@@ -100,7 +100,7 @@ try {
     // Send notification email if there were errors
     $total_errors = array_sum(array_column($results, 'error_count'));
 
-    if ($total_errors > 0 && YujuConfig::get('YUJU_ENABLE_EMAIL_NOTIFICATIONS')) {
+    if ($total_errors > 0 && YujuConfig::notificationsEnabled()) {
         sendErrorNotification($results, $total_errors);
     }
 
@@ -110,7 +110,7 @@ try {
 
     // Send error notification
 
-    if (YujuConfig::get('YUJU_ENABLE_EMAIL_NOTIFICATIONS')) {
+    if (YujuConfig::notificationsEnabled()) {
         sendCriticalErrorNotification($e);
     }
 
@@ -122,7 +122,7 @@ try {
  */
 function sendErrorNotification($results, $total_errors)
 {
-    $notification_email = YujuConfig::get('YUJU_NOTIFICATION_EMAIL');
+    $notification_email = YujuConfig::getNotificationEmail();
 
     if (empty($notification_email)) {
         return;
@@ -158,7 +158,7 @@ function sendErrorNotification($results, $total_errors)
  */
 function sendCriticalErrorNotification($exception)
 {
-    $notification_email = YujuConfig::get('YUJU_NOTIFICATION_EMAIL');
+    $notification_email = YujuConfig::getNotificationEmail();
 
     if (empty($notification_email)) {
         return;

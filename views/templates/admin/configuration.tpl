@@ -1158,6 +1158,32 @@
                 <div class="panel-body">
                     <div class="form-group">
                         <label class="control-label col-lg-3">
+                            Enviar notificaciones por correo
+                        </label>
+                        <div class="col-lg-9">
+                            <span class="switch prestashop-switch fixed-width-lg">
+                                <input type="radio" name="YUJU_EMAIL_NOTIFICATIONS" id="email_notifications_on" value="1" {if $config.YUJU_EMAIL_NOTIFICATIONS == 1}checked="checked"{/if}>
+                                <label for="email_notifications_on">Sí</label>
+                                <input type="radio" name="YUJU_EMAIL_NOTIFICATIONS" id="email_notifications_off" value="0" {if $config.YUJU_EMAIL_NOTIFICATIONS != 1}checked="checked"{/if}>
+                                <label for="email_notifications_off">No</label>
+                                <a class="slide-button btn"></a>
+                            </span>
+                            <p class="help-block">Avisos del módulo: token de Yuju expirado o inválido y errores de sincronización. Desactivado por defecto.</p>
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <label class="control-label col-lg-3">
+                            Correo para las notificaciones
+                        </label>
+                        <div class="col-lg-9">
+                            <input type="email" name="YUJU_NOTIFICATION_EMAIL" value="{$config.YUJU_NOTIFICATION_EMAIL|escape:'html':'UTF-8'}" class="form-control" placeholder="cristhian@yuju.io">
+                            <p class="help-block">Destinatario de los avisos (cristhian@yuju.io por defecto).</p>
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <label class="control-label col-lg-3">
                             Habilitar Logs
                         </label>
                         <div class="col-lg-9">

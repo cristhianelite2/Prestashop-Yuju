@@ -70,6 +70,9 @@ class YujuConfig
     public const DEFAULT_WEBHOOK_TIMEOUT = 30;
     public const DEFAULT_WEBHOOK_RETRIES = 3;
 
+    // Notifications
+    public const DEFAULT_NOTIFICATION_EMAIL = 'cristhian@yuju.io';
+
     /**
      * Get all default configuration values.
      */
@@ -158,8 +161,9 @@ class YujuConfig
             'YUJU_ACCOUNT_INFO_UPDATED_AT' => '',
 
             // Notification Settings
-            'YUJU_ENABLE_EMAIL_NOTIFICATIONS' => true,
-            'YUJU_NOTIFICATION_EMAIL' => '',
+            // Avisos por correo del módulo: desactivados por defecto
+            'YUJU_EMAIL_NOTIFICATIONS' => 0,
+            'YUJU_NOTIFICATION_EMAIL' => self::DEFAULT_NOTIFICATION_EMAIL,
             'YUJU_NOTIFICATION_LEVEL' => 'error',
 
             // Log Settings
@@ -283,6 +287,24 @@ class YujuConfig
             error_log('[YujuConfig] Error setting config key "' . $key . '": ' . $e->getMessage());
             return false;
         }
+    }
+
+    /**
+     * ¿Están habilitados los avisos por correo del módulo?
+     */
+    public static function notificationsEnabled()
+    {
+        return (int) self::get('YUJU_EMAIL_NOTIFICATIONS', 0) === 1;
+    }
+
+    /**
+     * Destinatario de los avisos; vacío o inválido = correo por defecto.
+     */
+    public static function getNotificationEmail()
+    {
+        $email = trim((string) self::get('YUJU_NOTIFICATION_EMAIL', ''));
+
+        return filter_var($email, FILTER_VALIDATE_EMAIL) ? $email : self::DEFAULT_NOTIFICATION_EMAIL;
     }
 
     /**

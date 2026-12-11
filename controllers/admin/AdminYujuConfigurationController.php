@@ -125,8 +125,8 @@ class AdminYujuConfigurationController extends ModuleAdminController
             'YUJU_BATCH_SIZE' => YujuConfig::get('YUJU_BATCH_SIZE', 100),
             'YUJU_BATCH_FREQUENCY' => YujuConfig::get('YUJU_BATCH_FREQUENCY', 60),
             'YUJU_MAX_DAILY_SYNCS' => YujuConfig::get('YUJU_MAX_DAILY_SYNCS', 2),
-            'YUJU_EMAIL_NOTIFICATIONS' => YujuConfig::get('YUJU_EMAIL_NOTIFICATIONS', 1),
-            'YUJU_NOTIFICATION_EMAIL' => YujuConfig::get('YUJU_NOTIFICATION_EMAIL'),
+            'YUJU_EMAIL_NOTIFICATIONS' => YujuConfig::notificationsEnabled() ? 1 : 0,
+            'YUJU_NOTIFICATION_EMAIL' => YujuConfig::getNotificationEmail(),
             'YUJU_WEBHOOK_SECRET' => YujuConfig::get('YUJU_WEBHOOK_SECRET'),
             'YUJU_LOG_LEVEL' => YujuConfig::get('YUJU_LOG_LEVEL', 'info'),
             'YUJU_LOG_RETENTION' => YujuConfig::get('YUJU_LOG_RETENTION', 30),
@@ -1746,7 +1746,7 @@ class AdminYujuConfigurationController extends ModuleAdminController
             'YUJU_BATCH_FREQUENCY' => (int) Tools::getValue('YUJU_BATCH_FREQUENCY'),
             'YUJU_MAX_DAILY_SYNCS' => (int) Tools::getValue('YUJU_MAX_DAILY_SYNCS'),
             'YUJU_EMAIL_NOTIFICATIONS' => (int) Tools::getValue('YUJU_EMAIL_NOTIFICATIONS'),
-            'YUJU_NOTIFICATION_EMAIL' => Tools::getValue('YUJU_NOTIFICATION_EMAIL'),
+            'YUJU_NOTIFICATION_EMAIL' => trim((string) Tools::getValue('YUJU_NOTIFICATION_EMAIL')),
             'YUJU_LOG_LEVEL' => Tools::getValue('YUJU_LOG_LEVEL'),
             'YUJU_LOG_RETENTION' => (int) Tools::getValue('YUJU_LOG_RETENTION'),
             'YUJU_PRESTASHOP_STORE_ID' => (int) Tools::getValue('YUJU_PRESTASHOP_STORE_ID'),
@@ -1852,8 +1852,11 @@ class AdminYujuConfigurationController extends ModuleAdminController
             return;
         }
 
-        if ($configs['YUJU_EMAIL_NOTIFICATIONS'] && empty($configs['YUJU_NOTIFICATION_EMAIL'])) {
-            $this->errors[] = $this->trans('Email de notificación es requerido si las notificaciones están habilitadas', array(), 'Modules.Yuju.Admin');
+        if ($configs['YUJU_NOTIFICATION_EMAIL'] === '') {
+            $configs['YUJU_NOTIFICATION_EMAIL'] = YujuConfig::DEFAULT_NOTIFICATION_EMAIL;
+        }
+        if (!Validate::isEmail($configs['YUJU_NOTIFICATION_EMAIL'])) {
+            $this->errors[] = $this->trans('El email de notificaciones no es válido', array(), 'Modules.Yuju.Admin');
             return;
         }
 
