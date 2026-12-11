@@ -1174,11 +1174,24 @@
 
                     <div class="form-group">
                         <label class="control-label col-lg-3">
+                            Avisos a enviar
+                        </label>
+                        <div class="col-lg-9">
+                            <div class="checkbox"><label><input type="checkbox" name="YUJU_NOTIFY_TOKEN" value="1" {if $config.YUJU_NOTIFY_TOKEN == 1}checked="checked"{/if}> Aviso de token de Yuju (expirado, por expirar o inválido)</label></div>
+                            <div class="checkbox"><label><input type="checkbox" name="YUJU_NOTIFY_SYNC_SUMMARY" value="1" {if $config.YUJU_NOTIFY_SYNC_SUMMARY == 1}checked="checked"{/if}> Resumen de sincronización</label></div>
+                            <div class="checkbox"><label><input type="checkbox" name="YUJU_NOTIFY_CRON_ERRORS" value="1" {if $config.YUJU_NOTIFY_CRON_ERRORS == 1}checked="checked"{/if}> Errores del cron de sincronización</label></div>
+                            <div class="checkbox"><label><input type="checkbox" name="YUJU_NOTIFY_ORDER_STATUS" value="1" {if $config.YUJU_NOTIFY_ORDER_STATUS == 1}checked="checked"{/if}> Cambio de estado de pedidos (correo de PrestaShop al cliente de la orden)</label></div>
+                            <p class="help-block">Solo se envían los marcados y solo si «Enviar notificaciones por correo» está en Sí. Los tres primeros llegan al correo de abajo; el de cambio de estado lo recibe el cliente de cada orden.</p>
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <label class="control-label col-lg-3">
                             Correo para las notificaciones
                         </label>
                         <div class="col-lg-9">
                             <input type="email" name="YUJU_NOTIFICATION_EMAIL" value="{$config.YUJU_NOTIFICATION_EMAIL|escape:'html':'UTF-8'}" class="form-control" placeholder="cristhian@yuju.io">
-                            <p class="help-block">Destinatario de los avisos (cristhian@yuju.io por defecto).</p>
+                            <p class="help-block">Destinatario de los avisos del módulo (cristhian@yuju.io por defecto).</p>
                         </div>
                     </div>
 

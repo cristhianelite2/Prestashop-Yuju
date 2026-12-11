@@ -1682,7 +1682,12 @@ class YujuOrderManager
         $order_history->id_order = $order_id;
         $order_history->id_employee = $employeeId;
         $order_history->changeIdOrderState($new_status, $order);
-        $order_history->addWithemail(true, [], $this->context);
+        // Con el aviso desactivado se guarda el historial sin enviar el correo al cliente.
+        if (YujuConfig::notificationEnabled('order_status')) {
+            $order_history->addWithemail(true, [], $this->context);
+        } else {
+            $order_history->add(true);
+        }
 
         // Asegurar current_state en BD (changeIdOrderState a veces deja el objeto desfasado)
         Db::getInstance()->update(

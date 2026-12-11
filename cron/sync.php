@@ -100,7 +100,7 @@ try {
     // Send notification email if there were errors
     $total_errors = array_sum(array_column($results, 'error_count'));
 
-    if ($total_errors > 0 && YujuConfig::notificationsEnabled()) {
+    if ($total_errors > 0 && YujuConfig::notificationEnabled('cron_errors')) {
         sendErrorNotification($results, $total_errors);
     }
 
@@ -110,7 +110,7 @@ try {
 
     // Send error notification
 
-    if (YujuConfig::notificationsEnabled()) {
+    if (YujuConfig::notificationEnabled('cron_errors')) {
         sendCriticalErrorNotification($e);
     }
 

@@ -164,6 +164,10 @@ class YujuConfig
             // Avisos por correo del módulo: desactivados por defecto
             'YUJU_EMAIL_NOTIFICATIONS' => 0,
             'YUJU_NOTIFICATION_EMAIL' => self::DEFAULT_NOTIFICATION_EMAIL,
+            'YUJU_NOTIFY_TOKEN' => 1,
+            'YUJU_NOTIFY_SYNC_SUMMARY' => 1,
+            'YUJU_NOTIFY_CRON_ERRORS' => 1,
+            'YUJU_NOTIFY_ORDER_STATUS' => 1,
             'YUJU_NOTIFICATION_LEVEL' => 'error',
 
             // Log Settings
@@ -295,6 +299,26 @@ class YujuConfig
     public static function notificationsEnabled()
     {
         return (int) self::get('YUJU_EMAIL_NOTIFICATIONS', 0) === 1;
+    }
+
+    /** Tipos de aviso seleccionables => clave de configuración. */
+    public const NOTIFICATION_TYPES = [
+        'token' => 'YUJU_NOTIFY_TOKEN',
+        'sync_summary' => 'YUJU_NOTIFY_SYNC_SUMMARY',
+        'cron_errors' => 'YUJU_NOTIFY_CRON_ERRORS',
+        'order_status' => 'YUJU_NOTIFY_ORDER_STATUS',
+    ];
+
+    /**
+     * ¿Se debe enviar este tipo de aviso? Requiere el interruptor general y que el tipo esté marcado.
+     *
+     * @param string $type token | sync_summary | cron_errors | order_status
+     */
+    public static function notificationEnabled($type)
+    {
+        return isset(self::NOTIFICATION_TYPES[$type])
+            && self::notificationsEnabled()
+            && (int) self::get(self::NOTIFICATION_TYPES[$type], 1) === 1;
     }
 
     /**

@@ -175,7 +175,7 @@ function sendNotification($subject, $message)
     global $logger;
     
     // Avisos desactivados por defecto (Configuración → Configuración de Registro).
-    if (!YujuConfig::notificationsEnabled()) {
+    if (!YujuConfig::notificationEnabled('token')) {
         return false;
     }
     $admin_email = YujuConfig::getNotificationEmail();

@@ -4,7 +4,7 @@
 - Configuración → Configuración de Registro: «Enviar notificaciones por correo» (desactivado por defecto) y «Correo para las notificaciones» (por defecto cristhian@yuju.io).
 - Los avisos de token (`check_token.php`), de sincronización (`YujuSyncManager`) y de errores (`sync.php`) usan estos dos ajustes; antes el de token se enviaba siempre al correo de la tienda.
 - Nueva plantilla `yuju_sync_notification` (faltaba y ese aviso no podía enviarse).
-- No cambia el correo que PrestaShop envía al cliente al cambiar el estado de una orden.
+- Cada tipo de aviso se puede marcar/desmarcar: token, resumen de sincronización, errores del cron y cambio de estado de pedidos (correo de PrestaShop al cliente; con el aviso desactivado el historial se guarda sin enviarlo).
 
 ## 2026-12-04 — Buscador en la tabla de productos del cron
 - La «Tabla de Productos» de `cron.php` busca por SKU, nombre o ID Yuju (incluye variaciones y atributos) sobre todas las páginas.

@@ -55,7 +55,7 @@ class YujuSyncManager
             'max_execution_time' => (int) (YujuConfig::get('YUJU_SYNC_MAX_EXECUTION_TIME', null) ?: 300),
             'auto_sync_enabled' => (bool) (YujuConfig::get('YUJU_AUTO_SYNC_ENABLED', null) ?: false),
             'sync_frequency' => YujuConfig::get('YUJU_SYNC_FREQUENCY', null) ?: 'hourly',
-            'email_notifications' => YujuConfig::notificationsEnabled(),
+            'email_notifications' => YujuConfig::notificationEnabled('sync_summary'),
             'notification_email' => YujuConfig::getNotificationEmail(),
             'sync_categories' => (bool) (YujuConfig::get('YUJU_SYNC_CATEGORIES', null) ?: true),
             'sync_products' => (bool) (YujuConfig::get('YUJU_SYNC_PRODUCTS', null) ?: true),
